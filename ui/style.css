@@ -253,9 +253,20 @@ button.ghost {
   display: none;
 }
 
-/* 한 구로 들어가면 나머지는 아예 감춘다. 흐리게 남겨 두면 화면 가장자리에 반쯤
- * 잘린 도형이 떠다녀서 지저분하다. */
-.gu.hidden {
+/* 한 구로 들어가도 이웃 구는 남겨 둔다. 서울 어디쯤인지가 같이 보여야 지도답다.
+ * 대신 배경으로 물러나게 한다 — 색을 더 빼고, 이름을 지우고, 눌리지 않게 한다.
+ * 그러지 않으면 가장자리에 반쯤 잘린 도형이 떠다녀서 지저분해진다. */
+.seoul-map.zoomed .gu:not(.selected) path {
+  fill: hsl(var(--gu-h), 6%, 93%);
+  stroke-width: 0.8;
+  cursor: default;
+}
+
+.seoul-map.zoomed .gu:not(.selected):hover path {
+  fill: hsl(var(--gu-h), 6%, 93%);
+}
+
+.seoul-map.zoomed .gu:not(.selected) text {
   display: none;
 }
 

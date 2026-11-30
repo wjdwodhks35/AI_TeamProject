@@ -110,7 +110,9 @@ const ZOOM_MS = 260;
 
 // 대상 둘레에 남기는 여백 (대상 크기 대비). 동은 구보다 훨씬 작아서 딱 맞게 잡으면
 // 어디를 보고 있는지 알 수 없다. 이웃 동이 같이 보이도록 여백을 넉넉히 준다.
-const PADDING_DISTRICT = 0.06;
+// 구도 0.06 으로 딱 맞춰 뒀더니 이웃 구가 가장자리에 조각으로만 걸쳐서 오히려
+// 지저분했다. 한 겹 둘러 보이게 넓혔다.
+const PADDING_DISTRICT = 0.16;
 const PADDING_DONG = 0.4;
 
 // 더는 확대하지 않는 한계. 당산동1가처럼 아주 작은 동까지 꽉 채우면 배경이 사라져서
@@ -247,10 +249,9 @@ export function setupDistrictMap(container, select, dongSelect) {
   /** 고른 구를 칠한다. 확대 여부와는 별개다 — 전체 지도에서도 어디를 골랐는지 보여야 한다. */
   function paint() {
     for (const [name, group] of groups) {
+      // 확대해도 이웃 구는 그대로 둔다. 서울 어디쯤인지가 같이 보여야 지도답다.
+      // 배경으로 물러나게 하는 건 CSS 의 .zoomed .gu:not(.selected) 쪽이다.
       group.classList.toggle("selected", name === select.value);
-      // 한 구로 들어가면 나머지는 숨긴다. 확대해 놓고 옆 구를 흐리게 남겨 두면
-      // 화면 가장자리에 반쯤 잘린 도형이 떠다녀서 지저분하다.
-      group.classList.toggle("hidden", Boolean(zoom.gu) && name !== select.value);
     }
     for (const group of dongLayer.children) {
       group.classList.toggle("selected", group.dataset.dong === dongSelect.value);
@@ -317,8 +318,8 @@ export function setupDistrictMap(container, select, dongSelect) {
   function applyZoom() {
     const gu = zoom.gu ? groups.get(zoom.gu) : null;
     svg.classList.toggle("zoomed", Boolean(gu));
-    // 어느 구를 숨길지는 zoom.gu 가 정한다. 여기서 다시 칠하지 않으면 서울 전체로
-    // 나왔을 때 나머지 24개 구가 숨은 채로 남아서 고른 구 하나만 떠 있게 된다.
+    // zoomed 클래스가 바뀌면 칠도 따라 바뀌어야 한다 (이웃 구를 배경으로 물리고,
+    // 고른 구는 동이 얹힐 수 있게 연하게 깐다).
     paint();
     updateReset();
 
