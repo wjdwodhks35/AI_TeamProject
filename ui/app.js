@@ -77,6 +77,23 @@ function formatKrw(value) {
   return `${sign}${parts.join(" ")}원`;
 }
 
+/**
+ * 축 눈금용 짧은 표기. 2250000000 → "22.5억"
+ *
+ * formatKrw 를 그대로 쓰면 "22억 5,000만원" 이 되는데, 축 라벨 자리(left 56px)에
+ * 안 들어가서 왼쪽이 잘린다. 잘리고 나면 "5,000만원" 만 남아서, 22.5억 눈금이
+ * 5,000만원으로 읽힌다 — 축 전체를 잘못 읽게 만드는 종류의 오류다. 눈금 간격은
+ * 2.5억·0.25억처럼 반 단위로도 떨어지므로 소수 두 자리까지 두고 뒤의 0 은 버린다.
+ */
+function formatAxisKrw(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  if (Math.abs(n) >= 100_000_000) {
+    return `${Number((n / 100_000_000).toFixed(2)).toLocaleString("ko-KR")}억`;
+  }
+  return `${Number((n / 10_000).toFixed(0)).toLocaleString("ko-KR")}만`;
+}
+
 function formatWon(value) {
   if (value === null || value === undefined) return "-";
   const n = Number(value);
@@ -334,7 +351,10 @@ const CHART = {
   top: 16,
   bottom: 28,
   line: "#1f1f1f",
-  band: "#c9ccd1",
+  // 음영은 아주 옅게. y축이 밴드에 맞춰 줄어들기 때문에 구간을 좁혀도 밴드는 늘
+  // 그림의 대부분을 덮는다. 진하게 칠하면 그 덩어리가 주인공이 되어 정작 읽어야 할
+  // 선이 묻힌다. 색만으로는 못 읽으므로 양 끝 값을 적고 아래에 표를 같이 둔다.
+  band: "#e3e5e8",
   grid: "#e6e6e6",
 };
 
@@ -349,10 +369,10 @@ function ticks(min, max, count = 4) {
 }
 
 /**
- * 전망 밴드 차트. 현재 금리 선 + 80% 구간 음영 + 금리별 경로.
+ * 전망 밴드 차트. 현재 금리 선 + 50% 구간 음영 + 금리별 경로.
  *
- * 구간 음영은 흰 바탕 대비 1.61:1 로 낮다. 색만으로는 못 읽으므로 양 끝 값을 직접
- * 적고 아래에 표를 같이 둔다 (색에 의존하지 않는 경로).
+ * 구간 음영은 대비가 아주 낮다. 색만으로는 못 읽으므로 양 끝 값을 직접 적고 아래에
+ * 표를 같이 둔다 (색에 의존하지 않는 경로).
  *
  * 금리 선은 가늘게 깔고 현재 금리만 굵게 둔다. 0.5~2.5% 선들은 서로 0.3% 안쪽이라
  * 겹쳐 보이는데, 그게 사실이라 억지로 떼어놓지 않는다. 오른쪽 끝 라벨은 맨 위·맨
@@ -363,8 +383,11 @@ function bandChart(points, rateLines = []) {
   const innerW = w - left - right;
   const innerH = h - top - bottom;
 
-  const lows = points.map((p) => p.low_krw);
-  const highs = points.map((p) => p.high_krw);
+  // 음영은 50% 구간이다. 80% 는 꼬리까지 덮느라 21억짜리에 ±4억이 붙는데, 그러면
+  // 읽는 사람이 폭만 보고 그래프를 덮어 버린다. 50% 는 ±2억이라 읽을 수 있고
+  // "거래 절반이 이 안" 이라는 뜻도 바로 통한다. 80% 값은 응답에 그대로 있다.
+  const lows = points.map((p) => p.inner_low_krw);
+  const highs = points.map((p) => p.inner_high_krw);
   const linePrices = rateLines.flatMap((l) => l.prices_krw);
   const min = Math.min(...lows, ...linePrices);
   const max = Math.max(...highs, ...linePrices);
@@ -376,13 +399,13 @@ function bandChart(points, rateLines = []) {
   const y = (v) => top + innerH - ((v - lo) / (hi - lo)) * innerH;
 
   const area =
-    points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.high_krw).toFixed(1)}`).join("") +
+    points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.inner_high_krw).toFixed(1)}`).join("") +
     // 상한을 왼쪽에서 오른쪽으로 그린 뒤, 하한을 오른쪽에서 왼쪽으로 되짚어 닫는다.
     // 마지막 하한점을 빠뜨리면 오른쪽 끝이 어긋난다.
     points
       .map((_, i) => {
         const j = points.length - 1 - i;
-        return `L${x(j).toFixed(1)},${y(points[j].low_krw).toFixed(1)}`;
+        return `L${x(j).toFixed(1)},${y(points[j].inner_low_krw).toFixed(1)}`;
       })
       .join("") +
     "Z";
@@ -394,7 +417,7 @@ function bandChart(points, rateLines = []) {
     .map(
       (v) =>
         `<line x1="${left}" x2="${w - right}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="${CHART.grid}"/>` +
-        `<text x="${left - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="axis">${escapeHtml(formatKrw(v))}</text>`,
+        `<text x="${left - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="axis">${escapeHtml(formatAxisKrw(v))}</text>`,
     )
     .join("");
 
@@ -448,13 +471,13 @@ function bandChart(points, rateLines = []) {
         `width="${(innerW / points.length).toFixed(1)}" height="${innerH}" fill="transparent"/>` +
         `<line x1="${x(i).toFixed(1)}" x2="${x(i).toFixed(1)}" y1="${top}" y2="${top + innerH}" stroke="${CHART.line}" stroke-dasharray="2 2"/>` +
         `<title>${escapeHtml(p.month)} · ${escapeHtml(formatKrw(p.predicted_price_krw))} ` +
-        `(${escapeHtml(formatKrw(p.low_krw))} ~ ${escapeHtml(formatKrw(p.high_krw))})</title></g>`,
+        `(${escapeHtml(formatKrw(p.inner_low_krw))} ~ ${escapeHtml(formatKrw(p.inner_high_krw))})</title></g>`,
     )
     .join("");
 
   return (
     `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" ` +
-    `aria-label="향후 ${points.length}개월 예상 거래가격과 80% 구간">` +
+    `aria-label="향후 ${points.length}개월 예상 거래가격과 50% 구간">` +
     `${gridLines}<path d="${area}" fill="${CHART.band}" opacity="0.55"/>` +
     `${ratePaths}` +
     `<path d="${line}" fill="none" stroke="${CHART.line}" stroke-width="2"/>` +
@@ -467,12 +490,12 @@ function forecastTable(points) {
     .map(
       (p) =>
         `<tr><td>${escapeHtml(p.month)}</td><td>${escapeHtml(formatKrw(p.predicted_price_krw))}</td>` +
-        `<td>${escapeHtml(formatKrw(p.low_krw))} ~ ${escapeHtml(formatKrw(p.high_krw))}</td></tr>`,
+        `<td>${escapeHtml(formatKrw(p.inner_low_krw))} ~ ${escapeHtml(formatKrw(p.inner_high_krw))}</td></tr>`,
     )
     .join("");
   return (
     `<details class="table-view"><summary>숫자로 보기</summary>` +
-    `<table><thead><tr><th>달</th><th>예상</th><th>80% 구간</th></tr></thead>` +
+    `<table><thead><tr><th>달</th><th>예상</th><th>50% 구간</th></tr></thead>` +
     `<tbody>${body}</tbody></table></details>`
   );
 }
@@ -489,7 +512,7 @@ function renderForecast(container, data) {
   container.innerHTML = `<div class="box">
       <h3>향후 ${points.length}개월 예상 거래가격</h3>
       <p class="hint">
-        ${escapeHtml(data.base_month)} 실거래 집계를 기준으로 합니다. 음영은 80% 구간입니다.${
+        ${escapeHtml(data.base_month)} 실거래 집계를 기준으로 합니다. 음영은 거래 절반이 들어가는 범위입니다.${
           lines.length
             ? ` 가는 선은 기준금리를 0.5~3.5% 로 유지했을 때의 경로이고, 굵은 선이 ${
                 current ? `현재 금리 ${current.base_rate.toFixed(2)}%` : "현재 금리"
@@ -500,7 +523,10 @@ function renderForecast(container, data) {
       ${bandChart(points, lines)}
       ${rows([
         [`${escapeHtml(last.month)} 예상`, formatKrw(last.predicted_price_krw)],
-        [`${escapeHtml(last.month)} 80% 구간`, `${formatKrw(last.low_krw)} ~ ${formatKrw(last.high_krw)}`],
+        [
+          `${escapeHtml(last.month)} 50% 구간`,
+          `${formatKrw(last.inner_low_krw)} ~ ${formatKrw(last.inner_high_krw)}`,
+        ],
       ])}
       ${forecastTable(points)}
       ${warningList(data.warnings)}

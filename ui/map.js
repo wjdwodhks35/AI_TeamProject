@@ -301,16 +301,25 @@ export function setupDistrictMap(container, select, dongSelect) {
    */
   let zoom = { gu: null, dong: null };
 
-  /** 되돌아가기 단추. 한 번에 서울까지 나가지 않고 한 단계씩 올라간다. */
+  /**
+   * 되돌아가기 단추. 어느 단계에 있든 한 번에 서울 전체로 나간다.
+   *
+   * 동 → 구 → 서울로 한 단계씩 올라가게 해 봤더니, 중간의 '구' 단계에서 할 수 있는
+   * 일이 다른 동을 고르는 것뿐인데 그건 확대한 상태에서도 된다. 단계만 하나 늘고
+   * 쓸모가 없어서 없앴다.
+   */
   function updateReset() {
     reset.hidden = !zoom.gu;
-    reset.textContent = zoom.dong ? `← ${zoom.gu}` : "← 서울 전체";
+    reset.textContent = "← 서울 전체";
   }
 
   /** zoom 상태대로 화면을 옮긴다. */
   function applyZoom() {
     const gu = zoom.gu ? groups.get(zoom.gu) : null;
     svg.classList.toggle("zoomed", Boolean(gu));
+    // 어느 구를 숨길지는 zoom.gu 가 정한다. 여기서 다시 칠하지 않으면 서울 전체로
+    // 나왔을 때 나머지 24개 구가 숨은 채로 남아서 고른 구 하나만 떠 있게 된다.
+    paint();
     updateReset();
 
     let target = FULL_VIEW.slice();
@@ -367,12 +376,9 @@ export function setupDistrictMap(container, select, dongSelect) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  // 한 단계씩 올라간다: 동 → 구 → 서울. 선택값은 건드리지 않는다. 여기서 선택까지
-  // 풀면 동·단지·준공연도가 같이 날아간다.
-  reset.addEventListener("click", () => {
-    if (zoom.dong) zoomToDong(null);
-    else zoomTo(null);
-  });
+  // 어디에 있든 서울 전체로. 선택값은 건드리지 않는다. 여기서 선택까지 풀면
+  // 동·단지·준공연도가 같이 날아간다.
+  reset.addEventListener("click", () => zoomTo(null));
 
   select.addEventListener("change", () => {
     paint();

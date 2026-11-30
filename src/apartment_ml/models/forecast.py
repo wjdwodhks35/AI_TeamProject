@@ -52,9 +52,14 @@ if TYPE_CHECKING:  # pragma: no cover
     from apartment_ml.models.regression import PriceRegressionModel
 
 MAX_HORIZON = 24
-# 예측구간의 폭. 1.2816 은 정규분포에서 80% 구간에 해당한다. 좁게 잡아 과신하게
-# 만드는 것보다 낫고, 95%(1.96)로 넓히면 쓸모가 없을 만큼 벌어진다.
+# 예측구간의 폭. 1.2816 은 정규분포에서 80% 구간, 0.6745 는 50% 구간에 해당한다.
+#
+# 둘 다 돌려주되 **화면에 그리는 건 50%** 다. 80% 는 꼬리까지 덮느라 21억짜리에
+# ±4억이 붙는데, 그러면 읽는 사람이 폭만 보고 그래프를 덮어 버린다. 50% 는 ±2억이라
+# 읽히고 "거래 절반이 이 안" 이라는 뜻도 바로 통한다. 80% 는 응답에 남겨 둔다 —
+# 커버리지를 검증할 때 쓰는 값이 그쪽이고, 꼬리를 숨기는 게 목적이 아니기 때문이다.
 BAND_Z = 1.2816
+BAND_Z_INNER = 0.6745
 
 # 금리가 시장의 '속도' 에 주는 영향. 기준금리 1%p 가 낮게 유지되면 월 상승률이
 # 이만큼 높아진다고 **가정한다** (단위: %p/월).
@@ -95,6 +100,9 @@ class ForecastPoint:
     price_krw: float
     low_krw: float
     high_krw: float
+    # 안쪽 50% 구간. 80% 와 같은 산포에서 분위수만 바꿔 만든다.
+    inner_low_krw: float
+    inner_high_krw: float
 
 
 class MarketIndexForecaster:
@@ -289,6 +297,7 @@ def forecast_prices(
         # 두 오차는 성격이 다르다 (하나는 단면, 하나는 시간) 이므로 제곱합으로 더한다.
         sd = float(np.hypot(base_sd, forecaster.horizon_sd(horizon)))
         spread = float(np.exp(BAND_Z * sd))
+        inner = float(np.exp(BAND_Z_INNER * sd))
         value = float(max(price * monthly**horizon, 1.0))
         points.append(
             ForecastPoint(
@@ -297,6 +306,8 @@ def forecast_prices(
                 price_krw=value,
                 low_krw=value / spread,
                 high_krw=value * spread,
+                inner_low_krw=value / inner,
+                inner_high_krw=value * inner,
             )
         )
     return points

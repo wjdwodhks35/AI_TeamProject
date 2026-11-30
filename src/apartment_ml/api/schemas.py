@@ -138,13 +138,19 @@ class ForecastRequest(ApartmentFeatures):
 
 
 class ForecastPointOut(BaseModel):
-    """한 달치 예측. 구간은 80% 범위이고 지평이 길수록 넓어진다."""
+    """한 달치 예측. 구간은 두 겹이고 지평이 길수록 넓어진다.
+
+    80% 하나만 주면 21억짜리에 ±4억이 붙어서 읽는 사람이 폭만 보고 덮어 버린다.
+    안쪽 50% 가 "보통 이만큼", 바깥 80% 가 "가끔 여기까지" 다.
+    """
 
     month: str = Field(..., examples=["2026-10"], description="YYYY-MM")
     horizon: int = Field(..., description="기준월로부터 몇 번째 달인지")
     predicted_price_krw: int
     low_krw: int = Field(..., description="80% 구간 하한")
     high_krw: int = Field(..., description="80% 구간 상한")
+    inner_low_krw: int = Field(..., description="50% 구간 하한")
+    inner_high_krw: int = Field(..., description="50% 구간 상한")
 
 
 class RateLineOut(BaseModel):

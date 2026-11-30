@@ -552,9 +552,11 @@ def create_app(
         # (docs/MODEL_PLAN.md §5).
         base_pct = (math.exp(BAND_Z * getattr(model, "log_residual_sd_", 0.0)) - 1) * 100
         last_pct = (points[-1].high_krw / points[-1].price_krw - 1) * 100
+        inner_pct = (points[-1].inner_high_krw / points[-1].price_krw - 1) * 100
         warnings.append(
-            f"{body.months}개월 뒤 구간은 ±{last_pct:.0f}% 입니다. 이 가운데 ±{base_pct:.0f}%p 는 "
-            f"시점과 무관한 현재 시점 추정 오차이고, 나머지가 시세를 내다보는 몫입니다."
+            f"음영은 거래 절반이 들어가는 범위입니다 ({body.months}개월 뒤 ±{inner_pct:.0f}%). "
+            f"10건 중 8건까지 넓히면 ±{last_pct:.0f}% 이고, 그 가운데 ±{base_pct:.0f}%p 는 "
+            f"시점과 무관한 현재 시점 추정 오차입니다."
         )
         return ForecastResponse(
             base_month=str(forecaster.last_month),
@@ -574,6 +576,8 @@ def create_app(
                     predicted_price_krw=round(p.price_krw),
                     low_krw=round(p.low_krw),
                     high_krw=round(p.high_krw),
+                    inner_low_krw=round(p.inner_low_krw),
+                    inner_high_krw=round(p.inner_high_krw),
                 )
                 for p in points
             ],

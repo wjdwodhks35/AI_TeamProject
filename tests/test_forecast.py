@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from apartment_ml import schemas as S
 from apartment_ml.models.forecast import (
+    BAND_Z,
+    BAND_Z_INNER,
     MAX_HORIZON,
     SCENARIO_RATES,
     ForecastError,
@@ -155,3 +159,19 @@ def test_rate_delta_zero_keeps_old_behaviour():
     plain = forecast_prices(_RateFake(), row, f, months=6)
     same = forecast_prices(_RateFake(), row, f, months=6, rate_delta=0.0)
     assert [p.price_krw for p in plain] == [p.price_krw for p in same]
+
+
+def test_inner_band_is_narrower_than_outer():
+    """50% 구간은 80% 안에 들어 있어야 한다. 화면이 그리는 건 안쪽이다."""
+    f = MarketIndexForecaster().fit(history())
+    for p in forecast_prices(_RateFake(), _one_row(), f, months=12):
+        assert p.low_krw < p.inner_low_krw < p.price_krw < p.inner_high_krw < p.high_krw
+
+
+def test_inner_band_width_matches_the_50_percent_quantile():
+    """폭은 같은 산포에서 분위수만 바꾼 것이다 — 따로 재지 않는다."""
+    f = MarketIndexForecaster().fit(history())
+    p = forecast_prices(_RateFake(), _one_row(), f, months=1)[0]
+    outer = math.log(p.high_krw / p.price_krw)
+    inner = math.log(p.inner_high_krw / p.price_krw)
+    assert inner / outer == pytest.approx(BAND_Z_INNER / BAND_Z)
