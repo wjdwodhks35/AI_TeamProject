@@ -18,7 +18,7 @@
 body {
   margin: 0;
   padding: 0 1.5rem 4rem;
-  max-width: 940px;
+  max-width: 1240px;
   margin-inline: auto;
   font-family: system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
   color: var(--text);
@@ -135,9 +135,14 @@ select:focus {
 }
 
 .hint {
-  margin: 0.25rem 0 0;
+  margin: 0.2rem 0 0;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+/* 내용이 없으면 자리까지 비운다. 안내가 없는 칸에 빈 줄이 남으면 그만큼 길어진다. */
+.hint:empty {
+  display: none;
 }
 
 .field-error {
@@ -179,7 +184,7 @@ button.ghost {
   grid-template-columns: minmax(0, 1fr) 320px;
   gap: 1.5rem;
   align-items: start;
-  margin-top: 0.75rem;
+  margin-top: 0.5rem;
 }
 
 /* 지도와 그 지도가 정하는 값(규제·기준금리)을 한 덩어리로 둔다. 자치구를 누르면
@@ -193,13 +198,15 @@ button.ghost {
 .field-pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 0.75rem;
+  gap: 0.7rem;
 }
 
 /* 지도 옆 칸에 자치구 -> 동 -> 단지를 세로로 좁혀 간다 */
 .district-fields {
   display: grid;
-  gap: 1rem;
+  /* 칸 사이를 1rem 에서 줄였다. 칸이 여덟이라 1rem 이면 지도보다 훨씬 길어진다. */
+  gap: 0.7rem;
+  align-content: start;
 }
 
 .district-fields select:disabled {
@@ -542,15 +549,6 @@ table.kv th {
 /* 단지는 수백 개라 펼침 목록만으로는 못 찾는다. 검색칸을 목록 바로 위에 붙인다. */
 #complex_search {
   margin-bottom: 0.3rem;
-}
-
-#complex_id[size] {
-  height: auto;
-  padding: 0.2rem;
-}
-
-#complex_id[size] option {
-  padding: 0.15rem 0.3rem;
 }
 
 /* 규제·기준금리는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 두고,

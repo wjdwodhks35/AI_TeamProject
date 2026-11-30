@@ -55,6 +55,7 @@ const MODEL_MAE_KRW = 113_000_000;
 
 const AREA_HINT = "10 ~ 400";
 const FLOOR_HINT = "-5 ~ 100";
+const FLOOR_LIMIT = { min: -5, max: 100 };
 
 // ---------------------------------------------------------------- 숫자 표시
 
@@ -129,11 +130,13 @@ function collectFeatures() {
   if (!district) errors.district = "자치구를 선택하세요.";
   else features.district = district;
 
-  // 단지는 형식상 선택 입력이지만 정확도에 가장 큰 영향을 준다. 서버는 단지가 없으면
-  // 동도 쓰지 않는다 — 동만 있는 조합은 학습 때 본 적이 없어 오차가 더 커진다.
+  // 단지는 서버 쪽에서는 선택 입력이지만 화면에서는 받고 넘어간다. 없이 보내면
+  // 자치구 평균으로 떨어져서 평균오차가 1.13억 -> 3.83억이 되는데, 그건 '자치구+
+  // 평형 중앙값 조회' 보다도 나쁘다. 쓸 수 없는 답을 내주느니 고르게 한다.
   const complexId = $("complex_id").value;
   const dong = $("dong").value;
-  if (complexId) features.complex_id = complexId;
+  if (!complexId) errors.complex_id = district ? "단지를 선택하세요." : "자치구를 먼저 선택하세요.";
+  else features.complex_id = complexId;
   if (dong) features.dong = dong;
 
   const contractDate = $("contract_date").value;
@@ -150,9 +153,16 @@ function collectFeatures() {
   else if (Number.isNaN(area)) errors.area_m2 = "숫자로 입력하세요.";
   else features.area_m2 = area;
 
-  const floor = numberOrUndefined($("floor"));
+  // 21층까지인 단지에 22층은 없다. 모델이 학습에서 본 적 없는 조합이 되므로
+  // 그 단지의 실제 층 범위 안에서만 받는다.
+  const floorInput = $("floor");
+  const floor = numberOrUndefined(floorInput);
+  const floorMin = Number(floorInput.min);
+  const floorMax = Number(floorInput.max);
   if (floor === undefined) errors.floor = "층을 입력하세요.";
   else if (Number.isNaN(floor)) errors.floor = "숫자로 입력하세요.";
+  else if (floor < floorMin || floor > floorMax)
+    errors.floor = `${floorMin} ~ ${floorMax}층 사이로 입력하세요.`;
   else features.floor = floor;
 
   const builtYear = numberOrUndefined($("built_year"));
@@ -788,9 +798,14 @@ function applyFloorRange(complex) {
   const min = complex?.floor_min;
   const max = complex?.floor_max;
   if (min === null || min === undefined || max === null || max === undefined) {
+    input.min = FLOOR_LIMIT.min;
+    input.max = FLOOR_LIMIT.max;
     hint.textContent = FLOOR_HINT;
     return;
   }
+  // 입력칸의 min/max 를 그 단지로 좁힌다. collectFeatures 가 이 값을 그대로 본다.
+  input.min = min;
+  input.max = max;
   hint.textContent = `${min} ~ ${max}층`;
 
   // 비어 있거나 이 단지에 없는 층이면 가운데로 되돌린다. 사용자가 범위 안의 층을
@@ -840,8 +855,7 @@ async function loadLocations(district) {
     return;
   }
 
-  complexHintBase =
-    `단지 ${locations.complexes.length.toLocaleString("ko-KR")}개 · 비우면 오차 3배`;
+  complexHintBase = `단지 ${locations.complexes.length.toLocaleString("ko-KR")}개`;
   hint.textContent = complexHintBase;
 
   dongSelect.innerHTML =
