@@ -52,3 +52,6 @@ models/*
 
 # Claude 가 코드를 옮길 때 쓰는 임시 패치
 claude-patches/
+
+# deploy.sh 가 띄운 서버의 PID·로그
+.run/

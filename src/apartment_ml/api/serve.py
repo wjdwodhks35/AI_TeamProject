@@ -17,14 +17,34 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
+from typing import Any
 
 from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 
 from apartment_ml.api.main import app
 
-__all__ = ["app", "UI_DIR"]
+__all__ = ["app", "UI_DIR", "RevalidatingStaticFiles"]
 
 logger = logging.getLogger(__name__)
+
+
+class RevalidatingStaticFiles(StaticFiles):
+    """매번 서버에 물어보고 쓰게 하는 정적 파일.
+
+    기본 ``StaticFiles`` 는 ``ETag`` 와 ``Last-Modified`` 만 보내고 ``Cache-Control``
+    은 보내지 않는다. 그러면 브라우저가 알아서 '이 정도면 아직 괜찮겠지' 하고
+    재사용한다 (휴리스틱 캐싱). 배포를 다시 해도 옛 ``app.js`` 가 그대로 돌아가는데,
+    화면은 멀쩡해 보이고 동작만 예전 것이라 알아채기가 어렵다.
+
+    ``no-cache`` 는 '쓰지 말라' 가 아니라 '쓰기 전에 물어보라' 다. 바뀐 게 없으면
+    304 로 끝나서 느려지지도 않는다.
+    """
+
+    def file_response(self, *args: Any, **kwargs: Any) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def _resolve_ui_dir() -> Path:
@@ -40,7 +60,7 @@ def _resolve_ui_dir() -> Path:
 UI_DIR = _resolve_ui_dir()
 
 if UI_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=UI_DIR, html=True), name="ui")
+    app.mount("/", RevalidatingStaticFiles(directory=UI_DIR, html=True), name="ui")
     logger.info("정적 UI 제공: %s", UI_DIR)
 else:
     logger.warning(
