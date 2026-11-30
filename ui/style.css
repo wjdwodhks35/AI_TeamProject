@@ -546,9 +546,23 @@ table.kv th {
   margin-top: 0.25rem;
 }
 
-/* 단지는 수백 개라 펼침 목록만으로는 못 찾는다. 검색칸을 목록 바로 위에 붙인다. */
+/* 단지는 수백 개라 펼침 목록만으로는 못 찾는다. 검색칸이 따로 있어야 하는데, 두
+ * 칸으로 떨어져 보이면 무엇을 채워야 하는 칸인지 헷갈린다. 맞닿은 모서리를 펴고
+ * 테두리를 공유해서 한 덩어리로 읽히게 한다. */
 #complex_search {
-  margin-bottom: 0.3rem;
+  margin-bottom: -1px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+#complex_id:not([disabled]) {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+#complex_search:focus {
+  position: relative;
+  z-index: 1;
 }
 
 /* 규제·기준금리는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 두고,
@@ -623,4 +637,12 @@ table.kv th {
   .field-pair {
     grid-template-columns: 1fr;
   }
+}
+
+/* 단지가 정하는 값이라 직접 못 고친다. 입력칸처럼 보이면 고칠 수 있다고 읽히므로
+ * 배경을 깔아 '표시만 하는 칸' 으로 구분한다. */
+input[readonly] {
+  background: var(--bg-soft);
+  color: var(--muted);
+  cursor: default;
 }

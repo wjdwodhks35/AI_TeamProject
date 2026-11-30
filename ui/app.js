@@ -683,7 +683,9 @@ function normalize(text) {
 
 /**
  * 단지 목록을 채운다. 동이 골라져 있으면 그 동만, 검색어가 있으면 이름이 맞는 것만.
- * 거래 많은 순 — 위쪽 몇 개가 사실상 그 동의 대표 단지다.
+ *
+ * **단지 이름 순으로 정렬한다.** 거래 많은 순으로 뒀더니 찾을 수가 없었다. 사용자는
+ * 자기 단지 이름을 알고 들어오는데, 순서에 규칙이 없으면 167줄을 하나씩 훑어야 한다.
  *
  * 25개 자치구 중에는 단지가 700개 넘는 곳도 있어서 펼침 목록만으로는 못 찾는다.
  * 검색은 동 선택을 건너뛰는 지름길이라, 검색어가 있으면 동 필터는 무시한다.
@@ -699,7 +701,7 @@ function fillComplexes(dong) {
   const items = locations.complexes
     .filter((c) => (query ? normalize(c.apartment_name).includes(query) : !dong || c.dong === dong))
     .slice()
-    .sort((a, b) => b.n_deals - a.n_deals);
+    .sort((a, b) => a.apartment_name.localeCompare(b.apartment_name, "ko"));
 
   // 고른 단지가 지금 조건에 안 걸려도 목록 맨 위에 남긴다. 검색을 잘못 쳤다고
   // 선택이 풀리면 사용자는 풀린 줄도 모르고 자치구 평균 예측을 받게 된다.
@@ -711,13 +713,16 @@ function fillComplexes(dong) {
   if (shown.length === 0) {
     setPlaceholder(select, query ? "맞는 단지 없음" : "해당 동에 단지가 없습니다");
   } else {
+    // 단지 이름이 먼저다. 동 이름을 앞에 붙였더니 정작 찾는 이름이 가운데 묻혔다.
+    // 거래 건수는 뺐다 — 단지를 가려내는 데 쓰이지 않는 숫자다.
     // 동이 정해져 있고 검색 중이 아니면 동 이름은 줄마다 되풀이하지 않는다.
     const showDong = Boolean(query) || !dong;
-    const label = (c) =>
-      `${showDong ? `${c.dong} ` : ""}${c.apartment_name} (${c.n_deals.toLocaleString("ko-KR")}건)`;
+    const label = (c) => `${c.apartment_name}${showDong ? ` · ${c.dong}` : ""}`;
 
+    // 필수 입력이므로 "선택 안 함" 같은 선택지는 두지 않는다. 고르라는 자리에
+    // 고르지 말라는 항목이 같이 있으면 그것도 답으로 보인다.
     select.innerHTML =
-      `<option value="">선택 안 함</option>` +
+      `<option value="">단지 선택</option>` +
       shown
         .map(
           (c) =>
@@ -747,8 +752,9 @@ function applyComplex(option) {
   const dong = option?.dataset.dong;
   if (dong) $("dong").value = dong;
 
-  const builtYear = option?.dataset.builtYear;
-  if (builtYear) $("built_year").value = builtYear;
+  // 준공연도는 단지가 정한다. 직접 고치게 두면 실제와 다른 값으로 예측이 나가는데,
+  // 사용자는 그게 자기가 바꾼 값 때문인 줄 모른다.
+  $("built_year").value = option?.dataset.builtYear || "";
 
   applyAreas(selectedComplex);
   applyFloorRange(selectedComplex);
@@ -855,7 +861,7 @@ async function loadLocations(district) {
     return;
   }
 
-  complexHintBase = `단지 ${locations.complexes.length.toLocaleString("ko-KR")}개`;
+  complexHintBase = "";
   hint.textContent = complexHintBase;
 
   dongSelect.innerHTML =
