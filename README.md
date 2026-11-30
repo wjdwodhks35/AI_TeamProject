@@ -26,7 +26,7 @@
 |---|---|---|
 | A. 가격 예측 | HistGradientBoosting, 시세 대비 상대가격 | 완료 · `POST /predict/price` |
 | B. 이상거래 의심 | 규칙 3단계 + 분류 모델 4종 비교 | 완료 · `POST /predict/anomaly` |
-| C. 금리 시나리오 | 금리만 바꿨을 때 예측가격 비교 | 완료 · `POST /scenario/interest-rate` |
+| C. 금리 시나리오 | 금리만 바꿨을 때 예측가격 비교 | 완료 · `POST /scenario/interest-rate`. 화면에서는 E(시세 전망)의 금리별 경로로 합쳐 보여줍니다 |
 | D. 웹 UI | 지도에서 자치구 → 동 → 단지 선택, 결과 4탭 | 완료 · `ui/` |
 | E. 향후 N개월 예측 | 시장지수를 내다보고 80% 구간까지 | 완료 · `POST /forecast/price` |
 

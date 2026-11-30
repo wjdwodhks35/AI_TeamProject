@@ -56,7 +56,7 @@ python -m http.server 5173 --directory ui
 
 | 파일 | 역할 |
 |---|---|
-| `index.html` | 공통 입력 폼(자치구 → 동 → 단지 포함) + 기능 탭 4개 |
+| `index.html` | 공통 입력 폼(자치구 → 동 → 단지 포함) + 기능 탭 3개 |
 | `api.js` | API 호출과 오류 변환 (`ApiError`) |
 | `app.js` | 입력 수집, 결과·오류 렌더링 |
 | `mock.js` | 개발용 가짜 응답 (모델 없을 때 화면 확인용) |

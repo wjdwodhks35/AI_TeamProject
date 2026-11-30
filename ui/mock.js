@@ -89,22 +89,3 @@ export function mockForecast(features, months = 12) {
     warnings: [MOCK_WARNING],
   };
 }
-
-export function mockScenarioInterestRate(features, rateBefore, rateAfter) {
-  const before = fakePrice({ ...features, base_rate: rateBefore });
-  const after = fakePrice({ ...features, base_rate: rateAfter });
-  const diff = after - before;
-
-  return {
-    base_rate_before: rateBefore,
-    base_rate_after: rateAfter,
-    predicted_price_before_krw: before,
-    predicted_price_after_krw: after,
-    price_diff_krw: diff,
-    price_change_pct: before === 0 ? null : Number(((diff / before) * 100).toFixed(2)),
-    model_name: MOCK_PRICE_MODEL,
-    warnings: [MOCK_WARNING],
-    disclaimer:
-      "모델 예측값의 조건별 비교 결과이며, 금리 변동이 실제 시장 가격에 미치는 인과효과를 의미하지 않습니다.",
-  };
-}

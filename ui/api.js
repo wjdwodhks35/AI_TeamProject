@@ -158,10 +158,6 @@ export function predictAnomaly(features, priceKrw) {
   });
 }
 
-/** POST /scenario/interest-rate — features.base_rate 는 비교 금리로 덮어써진다. */
-export function scenarioInterestRate(features, rateBefore, rateAfter) {
-  return request("/scenario/interest-rate", {
-    method: "POST",
-    body: { features, base_rate_before: rateBefore, base_rate_after: rateAfter },
-  });
-}
+// POST /scenario/interest-rate 는 화면에서 쓰지 않는다. 금리별 경로가 시세 전망
+// 그래프(rate_lines)에 합쳐졌기 때문이다. 엔드포인트 자체는 0.25%p 간격으로 더
+// 촘촘한 곡선을 주므로 분석·보고서용으로 남아 있다 (docs/API_CONTRACT.md).

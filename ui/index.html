@@ -129,9 +129,6 @@
         <button type="button" role="tab" id="tab-anomaly" data-tab="anomaly" aria-selected="false" aria-controls="panel-anomaly">
           이상거래 의심
         </button>
-        <button type="button" role="tab" id="tab-scenario" data-tab="scenario" aria-selected="false" aria-controls="panel-scenario">
-          금리 시나리오
-        </button>
         <button type="button" role="tab" id="tab-forecast" data-tab="forecast" aria-selected="false" aria-controls="panel-forecast">
           시세 전망
         </button>
@@ -158,27 +155,6 @@
         <div class="result" id="result-anomaly"></div>
       </section>
 
-      <section id="panel-scenario" class="panel" role="tabpanel" aria-labelledby="tab-scenario" hidden>
-        <p class="hint">
-          금리만 바꾸고 나머지 조건은 고정해 예측가격을 비교합니다. 현재 금리에서 한
-          단계(0.25%p) 내린 경우를 미리 넣어 뒀습니다.
-        </p>
-        <p class="hint" id="scenario-range"></p>
-        <div class="field-grid">
-          <div class="field">
-            <label for="base_rate_before">변경 전 금리 (%) <span class="req">*</span></label>
-            <input type="number" id="base_rate_before" min="-1" max="20" step="0.01" />
-            <p class="field-error" data-error-for="base_rate_before"></p>
-          </div>
-          <div class="field">
-            <label for="base_rate_after">변경 후 금리 (%) <span class="req">*</span></label>
-            <input type="number" id="base_rate_after" min="-1" max="20" step="0.01" />
-            <p class="field-error" data-error-for="base_rate_after"></p>
-          </div>
-        </div>
-        <button type="button" class="run" data-run="scenario">금리 비교</button>
-        <div class="result" id="result-scenario"></div>
-      </section>
 
       <section id="panel-forecast" class="panel" role="tabpanel" aria-labelledby="tab-forecast" hidden>
         <p class="hint">
@@ -192,7 +168,6 @@
             <select id="forecast_months" name="forecast_months">
               <option value="6">6개월</option>
               <option value="12" selected>12개월</option>
-              <option value="24">24개월</option>
             </select>
           </div>
         </div>
