@@ -534,3 +534,53 @@ table.kv th {
   padding-left: 0.6rem;
   margin-top: 0.5rem;
 }
+
+/* 기준금리 고르기. 설명 문장("굵은 선이 현재 금리…") 대신 이 줄이 범례 노릇을
+ * 한다 — 누른 금리의 경로가 본선이 되므로, 읽는 대신 눌러서 알아낸다. */
+.rate-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 2px;
+}
+
+.rate-pick > span {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.rate-pick .chip {
+  font: inherit;
+  font-size: 0.82rem;
+  line-height: 1;
+  padding: 6px 9px;
+  background: none;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.rate-pick .chip:hover {
+  border-color: var(--text);
+  color: var(--text);
+}
+
+/* 현재 기준금리는 점 하나로만 표시한다. 글자를 덧붙이면 칩 폭이 들쑥날쑥해진다. */
+.rate-pick .chip[data-current]::before {
+  content: "·";
+  margin-right: 3px;
+}
+
+.rate-pick .chip[aria-pressed="true"] {
+  background: var(--text);
+  border-color: var(--text);
+  color: #fff;
+}
+
+.rate-pick .chip:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}

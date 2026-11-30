@@ -56,7 +56,6 @@ from apartment_ml.models.base import AnomalyDetector, ModelNotReadyError, PriceP
 from apartment_ml.models.complex_directory import ComplexDirectory, ComplexDirectoryError
 from apartment_ml.models.complex_level import ComplexLevel, ComplexLevelError
 from apartment_ml.models.forecast import (
-    BAND_Z,
     ForecastError,
     MarketIndexForecaster,
     forecast_prices,
@@ -546,18 +545,6 @@ def create_app(
             raise _not_ready(str(exc)) from exc
 
         warnings = _location_warnings(body, request.app.state.complex_directory)
-        # 구간이 넓은 이유를 나눠서 알려 준다. 대부분은 시점이 아니라 현재 시점 추정
-        # 오차다. 그 오차가 '어쩔 수 없는 시장 편차' 는 아니다 — 같은 단지·평형·달의
-        # 실거래는 ±5% 안에 모여 있고 나머지는 모델이 못 맞히는 몫이다
-        # (docs/MODEL_PLAN.md §5).
-        base_pct = (math.exp(BAND_Z * getattr(model, "log_residual_sd_", 0.0)) - 1) * 100
-        last_pct = (points[-1].high_krw / points[-1].price_krw - 1) * 100
-        inner_pct = (points[-1].inner_high_krw / points[-1].price_krw - 1) * 100
-        warnings.append(
-            f"음영은 거래 절반이 들어가는 범위입니다 ({body.months}개월 뒤 ±{inner_pct:.0f}%). "
-            f"10건 중 8건까지 넓히면 ±{last_pct:.0f}% 이고, 그 가운데 ±{base_pct:.0f}%p 는 "
-            f"시점과 무관한 현재 시점 추정 오차입니다."
-        )
         return ForecastResponse(
             base_month=str(forecaster.last_month),
             model_name=model.name,

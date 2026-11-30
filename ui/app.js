@@ -346,8 +346,8 @@ const CHART = {
   w: 640,
   h: 240,
   left: 56,
-  // 오른쪽에는 금리 선 라벨("0.5%")이 붙는다. 16 이면 글자가 잘린다.
-  right: 44,
+  // 오른쪽 끝 가격 라벨이 안쪽으로 붙으므로 여백은 조금만 둔다.
+  right: 12,
   top: 16,
   bottom: 28,
   line: "#1f1f1f",
@@ -378,7 +378,7 @@ function ticks(min, max, count = 4) {
  * 겹쳐 보이는데, 그게 사실이라 억지로 떼어놓지 않는다. 오른쪽 끝 라벨은 맨 위·맨
  * 아래·현재만 적는다 — 7개를 다 적으면 글자가 겹쳐서 하나도 못 읽는다.
  */
-function bandChart(points, rateLines = []) {
+function bandChart(points, rateLines = [], active = null) {
   const { w, h, left, right, top, bottom } = CHART;
   const innerW = w - left - right;
   const innerH = h - top - bottom;
@@ -435,8 +435,8 @@ function bandChart(points, rateLines = []) {
     })
     .join("");
 
-  // 금리별 경로. 현재 금리는 아래 굵은 선이 따로 그리므로 여기서는 뺀다.
-  const others = rateLines.filter((l) => !l.is_current);
+  // 금리별 경로. 고른 금리는 아래 굵은 선이 따로 그리므로 여기서는 뺀다.
+  const others = rateLines.filter((l) => l !== active);
   const ratePaths = others
     .map((l) => {
       const d = l.prices_krw
@@ -445,21 +445,6 @@ function bandChart(points, rateLines = []) {
       return (
         `<path d="${d}" fill="none" stroke="${CHART.line}" stroke-width="1" opacity="0.35">` +
         `<title>기준금리 ${l.base_rate.toFixed(1)}% 유지</title></path>`
-      );
-    })
-    .join("");
-
-  // 맨 위·맨 아래 선만 금리를 적는다. 가운데 선들은 서로 붙어 있어 적을 자리가 없다.
-  const byEnd = [...rateLines].sort(
-    (a, b) => b.prices_krw[b.prices_krw.length - 1] - a.prices_krw[a.prices_krw.length - 1],
-  );
-  const labelled = new Set([byEnd[0], byEnd[byEnd.length - 1]].filter(Boolean));
-  const rateLabels = [...labelled]
-    .map((l) => {
-      const v = l.prices_krw[l.prices_krw.length - 1];
-      return (
-        `<text x="${(w - right + 4).toFixed(1)}" y="${(y(v) + 4).toFixed(1)}" class="axis">` +
-        `${l.base_rate.toFixed(1)}%</text>`
       );
     })
     .join("");
@@ -477,11 +462,11 @@ function bandChart(points, rateLines = []) {
 
   return (
     `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" ` +
-    `aria-label="향후 ${points.length}개월 예상 거래가격과 50% 구간">` +
+    `aria-label="향후 ${points.length}개월 예상 거래가격과 범위">` +
     `${gridLines}<path d="${area}" fill="${CHART.band}" opacity="0.55"/>` +
     `${ratePaths}` +
     `<path d="${line}" fill="none" stroke="${CHART.line}" stroke-width="2"/>` +
-    `${rateLabels}${endLabels}${monthLabel(0)}${monthLabel(points.length - 1)}${hover}</svg>`
+    `${endLabels}${monthLabel(0)}${monthLabel(points.length - 1)}${hover}</svg>`
   );
 }
 
@@ -495,42 +480,101 @@ function forecastTable(points) {
     .join("");
   return (
     `<details class="table-view"><summary>숫자로 보기</summary>` +
-    `<table><thead><tr><th>달</th><th>예상</th><th>50% 구간</th></tr></thead>` +
+    `<table><thead><tr><th>달</th><th>예상</th><th>범위</th></tr></thead>` +
     `<tbody>${body}</tbody></table></details>`
   );
 }
 
-function renderForecast(container, data) {
+/**
+ * 고른 금리의 경로를 '본선' 으로 바꾼 점들.
+ *
+ * 구간의 상대 폭은 금리와 무관하다 (같은 산포에서 나온다). 그래서 선만 옮기고
+ * 위아래를 같은 비율로 끌고 간다 — "금리가 이 값으로 유지된다면" 이라는 조건부
+ * 전망이고, 조건이 바뀌어도 모델의 불확실성 자체는 그대로다.
+ */
+function pointsFor(points, active) {
+  if (!active) return points;
+  return points.map((p, i) => {
+    const value = active.prices_krw[i];
+    if (!value) return p;
+    const k = value / p.predicted_price_krw;
+    return {
+      ...p,
+      predicted_price_krw: value,
+      inner_low_krw: p.inner_low_krw * k,
+      inner_high_krw: p.inner_high_krw * k,
+      low_krw: p.low_krw * k,
+      high_krw: p.high_krw * k,
+    };
+  });
+}
+
+/** 금리 고르는 단추들. 설명 문장 대신 이게 범례 노릇을 한다. */
+function ratePicker(lines, active) {
+  if (lines.length < 2) return "";
+  const chips = lines
+    .map((l) => {
+      const on = l === active;
+      return (
+        `<button type="button" class="chip" data-rate="${l.base_rate}" aria-pressed="${on}"` +
+        `${l.is_current ? ' data-current="1" title="현재 기준금리"' : ""}>` +
+        `${l.base_rate.toFixed(1)}%</button>`
+      );
+    })
+    .join("");
+  return `<div class="rate-pick" role="group" aria-label="기준금리"><span>기준금리</span>${chips}</div>`;
+}
+
+function renderForecast(container, data, activeRate = null) {
   const points = data.points ?? [];
   if (points.length === 0) {
     container.innerHTML = `<div class="box bad"><h3>전망 없음</h3><p>예측 결과가 비어 있습니다.</p></div>`;
     return;
   }
-  const last = points[points.length - 1];
   const lines = data.rate_lines ?? [];
-  const current = lines.find((l) => l.is_current);
+  const active =
+    lines.find((l) => (activeRate === null ? l.is_current : l.base_rate === activeRate)) ?? null;
+  const view = pointsFor(points, active);
+  const last = view[view.length - 1];
+
   container.innerHTML = `<div class="box">
-      <h3>향후 ${points.length}개월 예상 거래가격</h3>
-      <p class="hint">
-        ${escapeHtml(data.base_month)} 실거래 집계를 기준으로 합니다. 음영은 거래 절반이 들어가는 범위입니다.${
-          lines.length
-            ? ` 가는 선은 기준금리를 0.5~3.5% 로 유지했을 때의 경로이고, 굵은 선이 ${
-                current ? `현재 금리 ${current.base_rate.toFixed(2)}%` : "현재 금리"
-              } 입니다.`
-            : ""
-        }
-      </p>
-      ${bandChart(points, lines)}
+      <h3>향후 ${view.length}개월 예상 거래가격</h3>
+      <p class="hint">${escapeHtml(data.base_month)} 실거래 기준</p>
+      ${bandChart(view, lines, active)}
+      ${ratePicker(lines, active)}
       ${rows([
         [`${escapeHtml(last.month)} 예상`, formatKrw(last.predicted_price_krw)],
         [
-          `${escapeHtml(last.month)} 50% 구간`,
+          `${escapeHtml(last.month)} 범위`,
           `${formatKrw(last.inner_low_krw)} ~ ${formatKrw(last.inner_high_krw)}`,
         ],
       ])}
-      ${forecastTable(points)}
+      ${forecastTable(view)}
+      ${forecastNotes()}
       ${warningList(data.warnings)}
     </div>`;
+
+  // 단추를 누르면 그 금리의 경로를 본선으로 다시 그린다. innerHTML 을 통째로
+  // 갈아 끼우므로 리스너도 매번 새로 단다.
+  container.querySelector(".rate-pick")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("button[data-rate]");
+    if (chip) renderForecast(container, data, Number(chip.dataset.rate));
+  });
+}
+
+/**
+ * 가정은 접어 둔다. 화면에 늘 띄우면 길어서 아무도 안 읽는데, 빼 버리면 금리별
+ * 경로를 측정값으로 오해한다. 접어 두면 둘 다 피할 수 있다.
+ */
+function forecastNotes() {
+  return (
+    `<details class="table-view"><summary>가정</summary><ul>` +
+    `<li>규제는 지금과 같이 유지된다고 둡니다.</li>` +
+    `<li>금리별 경로의 기울기는 데이터로 정하지 못해 저희가 넣은 값입니다. ` +
+    `높이의 차이는 학습된 것이지만, 기울기 차이는 가정입니다.</li>` +
+    `<li>과거 추세를 그대로 연장하면 더 틀려서, 현재 수준을 유지하며 약한 추세만 ` +
+    `반영합니다.</li></ul></details>`
+  );
 }
 
 const RUNNERS = {
