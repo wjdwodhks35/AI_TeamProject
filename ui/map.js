@@ -3,7 +3,7 @@
 // 지도는 입력 장치일 뿐이고, 실제 값은 기존 <select id="district"> 가 그대로 들고 있다.
 // 그래서 입력 수집(collectFeatures)과 422 오류 표시는 손댈 필요가 없다.
 
-import { MAP_HEIGHT, MAP_WIDTH, SEOUL_GEO } from "./seoul-geo.js";
+import { MAP_HEIGHT, MAP_WIDTH, RIVER, SEOUL_GEO } from "./seoul-geo.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -160,6 +160,16 @@ export function setupDistrictMap(container, select, dongSelect) {
   dongLayer.setAttribute("class", "dong-layer");
   svg.append(dongLayer);
 
+  // 한강은 맨 위에 깐다. 구·동 도형이 강 수면까지 덮고 있어서, 아래에 두면 가린다.
+  // 클릭은 그대로 아래로 흘려보낸다 (CSS pointer-events: none).
+  const river = document.createElementNS(SVG_NS, "path");
+  river.setAttribute("class", "river");
+  river.setAttribute("d", RIVER);
+  const riverTitle = document.createElementNS(SVG_NS, "title");
+  riverTitle.textContent = "한강";
+  river.append(riverTitle);
+  svg.append(river);
+
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "map-reset";
@@ -206,14 +216,23 @@ export function setupDistrictMap(container, select, dongSelect) {
    *
    * 확대 배율에 따라 글자 크기가 달라지므로 확대가 끝난 뒤에 재야 한다.
    */
+  /**
+   * 이름을 놓을 수 있는 것만 놓는다.
+   *
+   * 조건 셋을 다 만족해야 한다 — 글자가 그 도형 **안**에 들어가고, 화면 **안**에
+   * 들어가고, 다른 이름과 겹치지 않는다. 하나라도 어기면 숨긴다. 반쯤 잘리거나
+   * 옆 구로 삐져나간 이름은 없느니만 못하다.
+   *
+   * 확대 상태면 동 이름, 전체 보기면 구 이름을 배치한다. 둘이 같이 뜨는 일은 없다.
+   */
   function placeLabels() {
-    const groups = [...dongLayer.children]
-      .map((g) => ({
-        path: g.querySelector("path"),
-        text: g.querySelector("text"),
-        box: g.querySelector("path").getBBox(),
-      }))
-      .filter((it) => it.text)
+    const source = zoom.gu ? [...dongLayer.children] : [...svg.querySelectorAll(".gu")];
+    const groups = source
+      .map((g) => {
+        const path = g.querySelector("path");
+        return { path, text: g.querySelector("text"), box: path.getBBox() };
+      })
+      .filter((it) => it.text && it.path)
       .sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height);
 
     const overlaps = (a, b) =>
@@ -237,11 +256,22 @@ export function setupDistrictMap(container, select, dongSelect) {
       return xs.every((px) => ys.every((py) => path.isPointInFill(new DOMPoint(px, py))));
     };
 
+    // 보이는 범위. 도형 안에 들어가도 그 도형이 화면 밖으로 걸쳐 있으면 글자가
+    // 잘린다 ("용답동" 이 "용..." 으로). 반쯤 잘린 이름은 없느니만 못하다.
+    const view = svg.viewBox.baseVal;
+    const insideView = (label) =>
+      label.x >= view.x &&
+      label.x + label.width <= view.x + view.width &&
+      label.y >= view.y &&
+      label.y + label.height <= view.y + view.height;
+
     const placed = [];
     for (const { path, text } of groups) {
       text.style.display = ""; // 다시 잴 수 있게 먼저 되돌린다
       const label = text.getBBox();
-      if (fitsInShape(path, label) && !placed.some((p) => overlaps(label, p))) placed.push(label);
+      const ok =
+        insideView(label) && fitsInShape(path, label) && !placed.some((p) => overlaps(label, p));
+      if (ok) placed.push(label);
       else text.style.display = "none";
     }
   }
@@ -396,6 +426,9 @@ export function setupDistrictMap(container, select, dongSelect) {
   container.replaceChildren(svg, reset);
   paint();
   zoomTo(select.value || null);
+  // 처음 그릴 때는 zoomTo 가 화면을 옮기지 않아 placeLabels 가 돌지 않는다.
+  // DOM 에 붙은 뒤라야 글자 크기를 잴 수 있으므로 여기서 한 번 부른다.
+  placeLabels();
 
   // 동 목록은 API 응답이라 늦게 온다. app.js 가 채운 뒤 이걸 불러서 다시 맞춘다.
   return { syncDongs: () => drawDongs(select.value || null) };
