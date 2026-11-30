@@ -58,6 +58,16 @@ class ComplexItem(BaseModel):
     built_year: int | None = Field(
         None, description="준공연도. 단지마다 고정이라 화면에서 자동으로 채우면 됩니다"
     )
+    areas: list[float] = Field(
+        default_factory=list,
+        description=(
+            "그 단지에 실제로 있는 전용면적(㎡). 아파트는 평형이 정해져 있으므로 "
+            "자유 입력 대신 이 목록에서 고르게 하세요"
+        ),
+        examples=[[76.8, 84.4]],
+    )
+    floor_min: int | None = Field(None, description="실거래에 나온 가장 낮은 층")
+    floor_max: int | None = Field(None, description="실거래에 나온 가장 높은 층")
 
 
 class LocationsResponse(BaseModel):

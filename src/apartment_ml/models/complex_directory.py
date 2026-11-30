@@ -32,7 +32,16 @@ import pandas as pd
 
 from apartment_ml import schemas as S
 
-DIRECTORY_FORMAT = 2  # 2: built_year 추가
+DIRECTORY_FORMAT = 3  # 3: areas / floor_min / floor_max 추가
+
+# 전용면적을 소수 몇째 자리로 묶을지. 국토부 값은 84.97 과 84.9700 처럼 사실상 같은
+# 평형이 따로 들어오므로, 1자리로 묶어야 선택칸에 같은 값이 두 번 뜨지 않는다.
+AREA_DECIMALS = 1
+
+# 한 단지에 담는 전용면적 가짓수 상한. 중앙값이 2개, 최대가 26개라 상한이 거의 걸리지
+# 않지만, 데이터가 지저분한 단지 하나가 목록을 부풀리는 것은 막는다. 거래가 많은 순으로
+# 자른다 — 실제로 거래되는 평형이 위에 남는다.
+MAX_AREAS = 12
 
 
 class ComplexDirectoryError(RuntimeError):
@@ -44,8 +53,14 @@ class ComplexEntry:
     """단지 하나.
 
     `n_deals` 는 학습 데이터에서의 거래 수(목록 정렬·신뢰도 판단용).
-    `built_year` 는 단지마다 고정된 값이라 사용자가 입력할 이유가 없다. 화면에서
-    단지를 고르면 바로 채워 넣는다.
+
+    나머지는 전부 **단지가 정해지면 따라오는 값**이라 사용자가 입력할 이유가 없다.
+
+    - `built_year`: 단지마다 하나.
+    - `areas`: 그 단지에 실제로 존재하는 전용면적. 아파트는 평형이 몇 개로 정해져
+      있어서 자유 입력보다 고르는 쪽이 맞고, 학습에 없는 평형을 넣는 것도 막는다.
+    - `floor_min` / `floor_max`: 실제 거래된 층 범위. 31층짜리 단지에 50층을 넣는
+      입력을 안내 문구만으로도 줄일 수 있다.
     """
 
     complex_id: str
@@ -53,6 +68,9 @@ class ComplexEntry:
     dong: str
     n_deals: int
     built_year: int | None = None
+    areas: tuple[float, ...] = ()
+    floor_min: int | None = None
+    floor_max: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -61,6 +79,9 @@ class ComplexEntry:
             "dong": self.dong,
             "n_deals": self.n_deals,
             "built_year": self.built_year,
+            "areas": list(self.areas),
+            "floor_min": self.floor_min,
+            "floor_max": self.floor_max,
         }
 
 
@@ -80,15 +101,28 @@ class ComplexDirectory:
             raise ComplexDirectoryError(f"단지 목록에 필요한 컬럼이 없습니다: {missing}")
 
         work = df.loc[:, list(needed)].astype("string").dropna()
-        # 준공연도는 있으면 쓰고 없으면 비워 둔다 (옛 데이터에는 없을 수 있다).
-        built = (
-            pd.to_numeric(df.get(S.BUILT_YEAR), errors="coerce").reindex(work.index)
-            if S.BUILT_YEAR in df.columns
-            else pd.Series(pd.NA, index=work.index, dtype="Float64")
+
+        # 준공연도·면적·층은 있으면 쓰고 없으면 비워 둔다. 옛 데이터나 일부만 담은
+        # 프레임으로도 목록은 만들어져야 한다 (없는 칸은 API 응답에서 null 이 된다).
+        def numeric(col: str) -> pd.Series:
+            if col not in df.columns:
+                return pd.Series(pd.NA, index=work.index, dtype="Float64")
+            return pd.to_numeric(df[col], errors="coerce").reindex(work.index)
+
+        work = work.assign(
+            _built=numeric(S.BUILT_YEAR),
+            _area=numeric(S.AREA_M2).round(AREA_DECIMALS),
+            _floor=numeric(S.FLOOR),
         )
-        work = work.assign(_built=built)
         if work.empty:
             raise ComplexDirectoryError("단지 목록을 만들 수 있는 행이 없습니다.")
+
+        # 평형 목록은 '거래 많은 순으로 추려서 작은 값부터' 둔다. 추리는 기준과 보여주는
+        # 순서를 따로 두는 이유는, 드물게 거래되는 평형을 잘라 내되 남은 것은 크기순으로
+        # 읽히게 하기 위해서다.
+        def top_areas(values: pd.Series) -> tuple[float, ...]:
+            counts = values.dropna().value_counts()
+            return tuple(sorted(float(v) for v in counts.head(MAX_AREAS).index))
 
         grouped = (
             work.groupby([S.DISTRICT, S.COMPLEX_ID], as_index=False)
@@ -97,6 +131,9 @@ class ComplexDirectory:
                 dong=(S.DONG, lambda s: s.mode().iat[0]),
                 n_deals=(S.COMPLEX_ID, "size"),
                 built_year=("_built", lambda s: s.mode().iat[0] if not s.mode().empty else pd.NA),
+                areas=("_area", top_areas),
+                floor_min=("_floor", "min"),
+                floor_max=("_floor", "max"),
             )
             .sort_values(["dong", "apartment_name"], kind="stable")
         )
@@ -110,6 +147,9 @@ class ComplexDirectory:
                     dong=str(r.dong),
                     n_deals=int(r.n_deals),
                     built_year=None if pd.isna(r.built_year) else int(r.built_year),
+                    areas=r.areas,
+                    floor_min=None if pd.isna(r.floor_min) else int(r.floor_min),
+                    floor_max=None if pd.isna(r.floor_max) else int(r.floor_max),
                 )
                 for r in rows.itertuples(index=False)
             ]
@@ -180,6 +220,9 @@ def _entry(row: dict[str, Any]) -> ComplexEntry:
             dong=str(row["dong"]),
             n_deals=int(row["n_deals"]),
             built_year=None if row.get("built_year") is None else int(row["built_year"]),
+            areas=tuple(float(a) for a in row.get("areas") or ()),
+            floor_min=None if row.get("floor_min") is None else int(row["floor_min"]),
+            floor_max=None if row.get("floor_max") is None else int(row["floor_max"]),
         )
     except (KeyError, TypeError, ValueError) as exc:
         raise ComplexDirectoryError(f"단지 항목이 올바르지 않습니다: {row!r}") from exc

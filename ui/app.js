@@ -52,6 +52,8 @@ let marketLastMonth = null;
 const MODEL_MAE_KRW = 112_000_000;
 
 const BUILT_YEAR_HINT = "1950 ~ 2030, 비워도 됨. 단지를 고르면 자동으로 들어갑니다.";
+const AREA_HINT = "10 ~ 400. 단지를 고르면 그 단지의 평형만 고르게 됩니다.";
+const FLOOR_HINT = "-5 ~ 100 (지하는 음수)";
 
 // ---------------------------------------------------------------- 숫자 표시
 
@@ -120,7 +122,12 @@ function collectFeatures() {
   if (!contractDate) errors.contract_date = "계약일을 입력하세요.";
   else features.contract_date = contractDate;
 
-  const area = numberOrUndefined($("area_m2"));
+  const areaSelect = $("area_select");
+  const area = areaSelect.hidden
+    ? numberOrUndefined($("area_m2"))
+    : areaSelect.value === ""
+      ? undefined
+      : Number(areaSelect.value);
   if (area === undefined) errors.area_m2 = "전용면적을 입력하세요.";
   else if (Number.isNaN(area)) errors.area_m2 = "숫자로 입력하세요.";
   else features.area_m2 = area;
@@ -797,6 +804,52 @@ function applyComplex(option) {
   } else {
     hint.textContent = BUILT_YEAR_HINT;
   }
+
+  applyAreas(selectedComplex);
+  applyFloorRange(selectedComplex);
+}
+
+/**
+ * 전용면적을 고르는 칸으로 바꾼다.
+ *
+ * 아파트는 평형이 몇 개로 정해져 있다 (단지당 중앙값 2개). 자유 입력으로 두면
+ * 그 단지에 없는 면적을 넣게 되고, 모델은 학습에서 본 적 없는 조합을 받는다.
+ * 단지를 안 골랐으면 알 수 없으니 숫자 입력으로 되돌린다.
+ */
+function applyAreas(complex) {
+  const select = $("area_select");
+  const input = $("area_m2");
+  const hint = $("area-hint");
+  const areas = complex?.areas ?? [];
+
+  if (areas.length === 0) {
+    select.hidden = true;
+    input.hidden = false;
+    hint.textContent = AREA_HINT;
+    return;
+  }
+
+  // 이미 고른 면적이 새 단지에도 있으면 유지한다.
+  const keep = select.hidden ? Number(input.value) : Number(select.value);
+  select.innerHTML =
+    `<option value="">선택하세요</option>` +
+    areas.map((a) => `<option value="${a}">${a} ㎡</option>`).join("");
+  if (areas.includes(keep)) select.value = String(keep);
+  else if (areas.length === 1) select.value = String(areas[0]);
+
+  select.hidden = false;
+  input.hidden = true;
+  hint.textContent = `이 단지에 있는 평형 ${areas.length}개입니다.`;
+}
+
+/** 층은 자유 입력으로 두되, 그 단지의 실제 범위를 알려 준다. */
+function applyFloorRange(complex) {
+  const hint = $("floor-hint");
+  if (complex?.floor_min === null || complex?.floor_min === undefined) {
+    hint.textContent = FLOOR_HINT;
+    return;
+  }
+  hint.textContent = `${complex.floor_min} ~ ${complex.floor_max}층 (실거래 기준)`;
 }
 
 async function loadLocations(district) {
@@ -811,6 +864,8 @@ async function loadLocations(district) {
   search.disabled = true;
   selectedComplex = null;
   $("built-year-hint").textContent = BUILT_YEAR_HINT;
+  applyAreas(null);
+  applyFloorRange(null);
 
   if (!district) {
     setPlaceholder(dongSelect, "자치구를 먼저 선택");

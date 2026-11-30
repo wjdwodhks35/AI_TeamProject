@@ -40,28 +40,45 @@ function loadDongGeo() {
   return dongGeoPromise;
 }
 
-function createDong(dong, selectable) {
+function createDong(dong) {
   const group = document.createElementNS(SVG_NS, "g");
-  group.setAttribute("class", selectable ? "dong" : "dong empty");
+  group.setAttribute("class", "dong");
   group.dataset.dong = dong.name;
 
   const title = document.createElementNS(SVG_NS, "title");
-  title.textContent = selectable ? dong.name : `${dong.name} (거래 없음)`;
+  title.textContent = dong.name;
 
   const path = document.createElementNS(SVG_NS, "path");
   path.setAttribute("d", dong.d);
 
-  group.append(title, path);
+  const label = document.createElementNS(SVG_NS, "text");
+  label.setAttribute("x", dong.lx);
+  label.setAttribute("y", dong.ly);
+  label.textContent = dong.name;
 
-  // 거래가 있는 동만 이름을 적는다. 영등포구처럼 동이 34개인 구는 전부 적으면
-  // 글자가 서로 겹쳐서 하나도 못 읽는다.
-  if (selectable) {
-    const label = document.createElementNS(SVG_NS, "text");
-    label.setAttribute("x", dong.lx);
-    label.setAttribute("y", dong.ly);
-    label.textContent = dong.name;
-    group.append(label);
-  }
+  group.append(title, path, label);
+  return group;
+}
+
+/**
+ * 거래가 없는 동들을 **하나의 도형으로** 그린다.
+ *
+ * 동이 34개인 구에서 고를 수 없는 동이 20개면, 그 사이 경계선이 전부 보여서 지도가
+ * 복잡해 보인다. 고를 수도 없는 칸들을 굳이 나눠 보여 줄 이유가 없다. 여러 동의
+ * path 를 한 요소에 이어 붙이고 **테두리를 그리지 않으면** 서로 맞닿은 선이 사라져
+ * 한 덩어리로 읽힌다. 바깥 경계는 옆에 있는 선택 가능한 동들의 선이 그려 준다.
+ */
+function createEmptyArea(dongs) {
+  const group = document.createElementNS(SVG_NS, "g");
+  group.setAttribute("class", "dong-empty");
+
+  const title = document.createElementNS(SVG_NS, "title");
+  title.textContent = `거래 없음 (${dongs.length}개 동)`;
+
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", dongs.map((d) => d.d).join(""));
+
+  group.append(title, path);
   return group;
 }
 
@@ -93,8 +110,8 @@ const ZOOM_MS = 260;
 
 // 대상 둘레에 남기는 여백 (대상 크기 대비). 동은 구보다 훨씬 작아서 딱 맞게 잡으면
 // 어디를 보고 있는지 알 수 없다. 이웃 동이 같이 보이도록 여백을 넉넉히 준다.
-const PADDING_DISTRICT = 0.18;
-const PADDING_DONG = 0.9;
+const PADDING_DISTRICT = 0.06;
+const PADDING_DONG = 0.4;
 
 // 더는 확대하지 않는 한계. 당산동1가처럼 아주 작은 동까지 꽉 채우면 배경이 사라져서
 // 오히려 위치를 못 읽는다.
@@ -144,7 +161,7 @@ export function setupDistrictMap(container, select, dongSelect) {
   const reset = document.createElement("button");
   reset.type = "button";
   reset.className = "map-reset";
-  reset.textContent = "서울 전체";
+  reset.textContent = "뒤로";
   reset.hidden = true;
 
   let current = FULL_VIEW.slice();
@@ -189,23 +206,40 @@ export function setupDistrictMap(container, select, dongSelect) {
    */
   function placeLabels() {
     const groups = [...dongLayer.children]
-      .map((g) => ({ g, text: g.querySelector("text"), box: g.querySelector("path").getBBox() }))
+      .map((g) => ({
+        path: g.querySelector("path"),
+        text: g.querySelector("text"),
+        box: g.querySelector("path").getBBox(),
+      }))
       .filter((it) => it.text)
       .sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height);
 
+    const overlaps = (a, b) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+    // 글자 상자의 네 귀퉁이가 전부 그 동 **도형 안**에 있는지 본다. 상자끼리만
+    // 비교하면 L 자나 길쭉한 동에서 글자가 경계 밖으로 나간다.
+    const fitsInShape = (path, label) => {
+      if (typeof path.isPointInFill !== "function") {
+        // 아주 오래된 브라우저. 상자 비교로 물러선다.
+        const box = path.getBBox();
+        return (
+          label.x >= box.x &&
+          label.x + label.width <= box.x + box.width &&
+          label.y >= box.y &&
+          label.y + label.height <= box.y + box.height
+        );
+      }
+      const xs = [label.x, label.x + label.width];
+      const ys = [label.y, label.y + label.height];
+      return xs.every((px) => ys.every((py) => path.isPointInFill(new DOMPoint(px, py))));
+    };
+
     const placed = [];
-    for (const { text, box } of groups) {
+    for (const { path, text } of groups) {
       text.style.display = ""; // 다시 잴 수 있게 먼저 되돌린다
       const label = text.getBBox();
-      const fits = label.width <= box.width * 0.95 && label.height <= box.height * 0.95;
-      const clear = !placed.some(
-        (p) =>
-          label.x < p.x + p.width &&
-          p.x < label.x + label.width &&
-          label.y < p.y + p.height &&
-          p.y < label.y + label.height,
-      );
-      if (fits && clear) placed.push(label);
+      if (fitsInShape(path, label) && !placed.some((p) => overlaps(label, p))) placed.push(label);
       else text.style.display = "none";
     }
   }
@@ -214,6 +248,9 @@ export function setupDistrictMap(container, select, dongSelect) {
   function paint() {
     for (const [name, group] of groups) {
       group.classList.toggle("selected", name === select.value);
+      // 한 구로 들어가면 나머지는 숨긴다. 확대해 놓고 옆 구를 흐리게 남겨 두면
+      // 화면 가장자리에 반쯤 잘린 도형이 떠다녀서 지저분하다.
+      group.classList.toggle("hidden", Boolean(zoom.gu) && name !== select.value);
     }
     for (const group of dongLayer.children) {
       group.classList.toggle("selected", group.dataset.dong === dongSelect.value);
@@ -242,8 +279,15 @@ export function setupDistrictMap(container, select, dongSelect) {
     );
     // 동도 그 구의 색을 쓴다. 고른 동을 칠할 때 지도와 같은 계열로 보이게 하려는 것.
     dongLayer.style.setProperty("--gu-h", DISTRICT_HUE[district] ?? 0);
+
+    const all = geo[district] ?? [];
+    const usable = all.filter((d) => selectable.has(d.name));
+    const empty = all.filter((d) => !selectable.has(d.name));
+
+    // 빈 영역을 먼저 깔아야 고를 수 있는 동이 그 위에 올라온다.
     dongLayer.replaceChildren(
-      ...(geo[district] ?? []).map((dong) => createDong(dong, selectable.has(dong.name))),
+      ...(empty.length ? [createEmptyArea(empty)] : []),
+      ...usable.map(createDong),
     );
     paint();
     // 동 도형이 이제야 생겼으므로, 동까지 들어가 있는 상태면 다시 맞춘다.
@@ -260,7 +304,7 @@ export function setupDistrictMap(container, select, dongSelect) {
   /** 되돌아가기 단추. 한 번에 서울까지 나가지 않고 한 단계씩 올라간다. */
   function updateReset() {
     reset.hidden = !zoom.gu;
-    reset.textContent = zoom.dong ? `${zoom.gu} 전체` : "서울 전체";
+    reset.textContent = zoom.dong ? `← ${zoom.gu}` : "← 서울 전체";
   }
 
   /** zoom 상태대로 화면을 옮긴다. */
@@ -297,7 +341,6 @@ export function setupDistrictMap(container, select, dongSelect) {
     // 확대한 상태에서는 동이 구보다 위에 있다. 동을 먼저 본다.
     const dong = event.target.closest(".dong");
     if (dong) {
-      if (dong.classList.contains("empty")) return; // 거래가 없는 동은 고를 게 없다
       const name = dong.dataset.dong;
       if (dongSelect.value !== name) {
         dongSelect.value = name;
