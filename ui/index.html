@@ -55,16 +55,34 @@
 
             <div class="field">
               <label for="complex_search">단지 <span class="req">*</span></label>
-              <input
-                type="search"
-                id="complex_search"
-                placeholder="단지 이름으로 찾기"
-                autocomplete="off"
-                disabled
-              />
-              <select id="complex_id" name="complex_id" disabled>
-                <option value="">자치구를 먼저 선택</option>
-              </select>
+              <!--
+                검색칸과 목록을 따로 두지 않는다. 한 가지를 고르는데 입력 상자가 둘이면
+                어디에 무엇을 넣어야 하는지부터 생각해야 한다. 칸 하나에 쳐서 거르고
+                그 자리에서 고른다.
+              -->
+              <div class="combo">
+                <input
+                  type="text"
+                  id="complex_search"
+                  role="combobox"
+                  aria-expanded="false"
+                  aria-controls="complex-list"
+                  aria-autocomplete="list"
+                  autocomplete="off"
+                  placeholder="자치구를 먼저 선택"
+                  disabled
+                />
+                <button
+                  type="button"
+                  class="combo-toggle"
+                  id="complex-toggle"
+                  tabindex="-1"
+                  aria-label="단지 목록 열기"
+                  disabled
+                ></button>
+                <ul class="combo-list" id="complex-list" role="listbox" aria-label="단지" hidden></ul>
+              </div>
+              <input type="hidden" id="complex_id" name="complex_id" />
               <p class="hint" id="complex-hint"></p>
               <p class="field-error" data-error-for="complex_id"></p>
             </div>

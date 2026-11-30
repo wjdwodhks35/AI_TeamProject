@@ -546,23 +546,91 @@ table.kv th {
   margin-top: 0.25rem;
 }
 
-/* 단지는 수백 개라 펼침 목록만으로는 못 찾는다. 검색칸이 따로 있어야 하는데, 두
- * 칸으로 떨어져 보이면 무엇을 채워야 하는 칸인지 헷갈린다. 맞닿은 모서리를 펴고
- * 테두리를 공유해서 한 덩어리로 읽히게 한다. */
-#complex_search {
-  margin-bottom: -1px;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-
-#complex_id:not([disabled]) {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
-
-#complex_search:focus {
+/* 쳐서 거르는 목록. 단지는 수백 개라 펼침 목록만으로는 못 찾고, 검색칸을 따로 두면
+ * 한 가지를 고르는데 입력 상자가 둘이 된다. 칸 하나에 목록을 띄워 붙인다. */
+.combo {
   position: relative;
-  z-index: 1;
+}
+
+.combo-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 2rem;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--muted);
+}
+
+/* 펼침 목록과 같은 꺾쇠. select 처럼 보여야 눌러도 된다는 걸 안다. */
+.combo-toggle::after {
+  content: "";
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-0.15em) rotate(45deg);
+}
+
+.combo input {
+  padding-right: 2rem;
+}
+
+.combo input:disabled + .combo-toggle {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 목록은 위에 띄운다. 자리를 밀어내면 아래 칸들이 통째로 내려가서, 고르는 동안
+ * 화면이 출렁인다. */
+.combo-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  max-height: 16rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.2rem;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 8%);
+}
+
+.combo-list [role="option"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.combo-list [role="option"]:hover,
+.combo-list [role="option"].active {
+  background: var(--bg-soft);
+}
+
+/* 동 이름은 거드는 정보다. 찾는 건 단지 이름이다. */
+.combo-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.combo-empty {
+  padding: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--muted);
 }
 
 /* 규제·기준금리는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 두고,

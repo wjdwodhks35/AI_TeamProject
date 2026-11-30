@@ -681,63 +681,149 @@ function normalize(text) {
   return text.replace(/\s+/g, "").toLowerCase();
 }
 
+// ---------------------------------------------------------------- 단지 고르기
+//
+// 자치구에 따라 단지가 700개가 넘어서 펼침 목록만으로는 못 찾고, 검색칸을 따로 두면
+// 한 가지를 고르는데 입력 상자가 둘이 된다. 그래서 **쳐서 거르는 목록** 하나로 둔다.
+//
+// 보이는 칸은 input 하나이고, 서버로 보내는 complex_id 는 숨은 칸에 들어간다.
+// 그래서 collectFeatures 는 예전처럼 $("complex_id").value 만 보면 된다.
+
+// 지금 목록에 떠 있는 단지들. 키보드 이동과 Enter 선택이 이 배열을 본다.
+let comboItems = [];
+// 활성 항목 (키보드로 짚고 있는 줄). -1 이면 없음.
+let comboActive = -1;
+// 사용자가 **친** 글자. input 의 value 와 다르다 — 고른 뒤에는 value 에 단지 이름이
+// 들어가 있는데, 그걸 검색어로 쓰면 목록이 그 단지 하나로 좁아져 다른 걸 못 고른다.
+let comboQuery = null;
+
+function comboEls() {
+  return {
+    input: $("complex_search"),
+    toggle: $("complex-toggle"),
+    list: $("complex-list"),
+    hidden: $("complex_id"),
+  };
+}
+
+function comboOpen() {
+  return !comboEls().list.hidden;
+}
+
+function closeCombo() {
+  const { input, list } = comboEls();
+  list.hidden = true;
+  list.innerHTML = "";
+  input.setAttribute("aria-expanded", "false");
+  input.removeAttribute("aria-activedescendant");
+  comboActive = -1;
+  comboQuery = null;
+  // 치다 만 글자는 되돌린다. 안 그러면 칸에는 "래미안" 이 떠 있는데 실제로 선택된
+  // 단지는 다른 것인 상태가 된다.
+  input.value = selectedComplex ? selectedComplex.apartment_name : "";
+}
+
+function openCombo() {
+  if (comboEls().input.disabled) return;
+  fillComplexes($("dong").value);
+}
+
+/** 활성 줄을 바꾸고 화면 안으로 끌어온다. */
+function setComboActive(index) {
+  const { input, list } = comboEls();
+  const rows = list.querySelectorAll("[role=option]");
+  if (rows.length === 0) return;
+  comboActive = ((index % rows.length) + rows.length) % rows.length;
+  rows.forEach((row, i) => {
+    const on = i === comboActive;
+    row.classList.toggle("active", on);
+    row.setAttribute("aria-selected", String(on));
+    if (on) {
+      input.setAttribute("aria-activedescendant", row.id);
+      row.scrollIntoView({ block: "nearest" });
+    }
+  });
+}
+
+function chooseComplex(complex) {
+  const { input, hidden } = comboEls();
+  selectedComplex = complex;
+  hidden.value = complex ? complex.complex_id : "";
+  input.value = complex ? complex.apartment_name : "";
+  closeCombo();
+  applyComplex(complex);
+}
+
 /**
- * 단지 목록을 채운다. 동이 골라져 있으면 그 동만, 검색어가 있으면 이름이 맞는 것만.
+ * 단지 목록을 채운다. 동이 골라져 있으면 그 동만, 친 글자가 있으면 이름이 맞는 것만.
  *
  * **단지 이름 순으로 정렬한다.** 거래 많은 순으로 뒀더니 찾을 수가 없었다. 사용자는
- * 자기 단지 이름을 알고 들어오는데, 순서에 규칙이 없으면 167줄을 하나씩 훑어야 한다.
+ * 자기 단지 이름을 알고 들어오는데, 순서에 규칙이 없으면 수백 줄을 하나씩 훑어야 한다.
  *
- * 25개 자치구 중에는 단지가 700개 넘는 곳도 있어서 펼침 목록만으로는 못 찾는다.
- * 검색은 동 선택을 건너뛰는 지름길이라, 검색어가 있으면 동 필터는 무시한다.
+ * 검색은 동 선택을 건너뛰는 지름길이라, 친 글자가 있으면 동 필터는 무시한다.
  */
 function fillComplexes(dong) {
-  const select = $("complex_id");
+  const { input, list, hidden } = comboEls();
   const hint = $("complex-hint");
   if (!locations) return;
 
-  const raw = $("complex_search").value.trim();
+  const raw = (comboQuery ?? "").trim();
   const query = normalize(raw);
 
-  const items = locations.complexes
+  comboItems = locations.complexes
     .filter((c) => (query ? normalize(c.apartment_name).includes(query) : !dong || c.dong === dong))
     .slice()
     .sort((a, b) => a.apartment_name.localeCompare(b.apartment_name, "ko"));
 
-  // 고른 단지가 지금 조건에 안 걸려도 목록 맨 위에 남긴다. 검색을 잘못 쳤다고
-  // 선택이 풀리면 사용자는 풀린 줄도 모르고 자치구 평균 예측을 받게 된다.
-  const shown = items.slice();
-  if (selectedComplex && !shown.some((c) => c.complex_id === selectedComplex.complex_id)) {
-    shown.unshift(selectedComplex);
-  }
+  // 동이 정해져 있고 검색 중이 아니면 동 이름은 줄마다 되풀이하지 않는다.
+  const showDong = Boolean(query) || !dong;
 
-  if (shown.length === 0) {
-    setPlaceholder(select, query ? "맞는 단지 없음" : "해당 동에 단지가 없습니다");
-  } else {
-    // 단지 이름이 먼저다. 동 이름을 앞에 붙였더니 정작 찾는 이름이 가운데 묻혔다.
-    // 거래 건수는 뺐다 — 단지를 가려내는 데 쓰이지 않는 숫자다.
-    // 동이 정해져 있고 검색 중이 아니면 동 이름은 줄마다 되풀이하지 않는다.
-    const showDong = Boolean(query) || !dong;
-    const label = (c) => `${c.apartment_name}${showDong ? ` · ${c.dong}` : ""}`;
-
-    // 필수 입력이므로 "선택 안 함" 같은 선택지는 두지 않는다. 고르라는 자리에
-    // 고르지 말라는 항목이 같이 있으면 그것도 답으로 보인다.
-    select.innerHTML =
-      `<option value="">단지 선택</option>` +
-      shown
+  list.innerHTML = comboItems.length
+    ? comboItems
         .map(
-          (c) =>
-            `<option value="${escapeHtml(c.complex_id)}" data-dong="${escapeHtml(c.dong)}"` +
-            ` data-built-year="${c.built_year ?? ""}">` +
-            `${escapeHtml(label(c))}</option>`,
+          (c, i) =>
+            `<li role="option" id="complex-opt-${i}" aria-selected="false"` +
+            ` data-index="${i}"><span>${escapeHtml(c.apartment_name)}</span>` +
+            (showDong ? `<span class="combo-sub">${escapeHtml(c.dong)}</span>` : "") +
+            `</li>`,
         )
-        .join("");
-    select.disabled = false;
-    if (selectedComplex) select.value = selectedComplex.complex_id;
+        .join("")
+    : `<li class="combo-empty">${escapeHtml(query ? `'${raw}' 에 맞는 단지가 없습니다` : "해당 동에 단지가 없습니다")}</li>`;
+
+  list.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+
+  // 고른 단지가 목록에 있으면 거기서 시작한다. 없으면 첫 줄.
+  const at = selectedComplex
+    ? comboItems.findIndex((c) => c.complex_id === selectedComplex.complex_id)
+    : -1;
+  if (comboItems.length) setComboActive(at >= 0 ? at : 0);
+
+  // 고른 단지가 지금 조건에 안 걸리면 선택을 푼다. 목록에 없는 단지가 선택된 채로
+  // 남아 있으면 사용자는 풀린 줄도 모르고 엉뚱한 단지로 예측을 받는다.
+  if (selectedComplex && at < 0 && !query) {
+    selectedComplex = null;
+    hidden.value = "";
+    input.value = "";
+    applyComplex(null);
   }
 
-  if (!query) hint.textContent = complexHintBase;
-  else if (items.length === 0) hint.textContent = `'${raw}' 에 맞는 단지가 없습니다.`;
-  else hint.textContent = `'${raw}' 검색 결과 ${items.length.toLocaleString("ko-KR")}개.`;
+  hint.textContent =
+    query && comboItems.length
+      ? `${comboItems.length.toLocaleString("ko-KR")}개`
+      : complexHintBase;
+}
+
+/** 자치구를 고르기 전이거나 목록을 못 받았을 때. */
+function setComboPlaceholder(text, { enabled = false } = {}) {
+  const { input, toggle, hidden } = comboEls();
+  closeCombo();
+  input.value = "";
+  input.placeholder = text;
+  input.disabled = !enabled;
+  toggle.disabled = !enabled;
+  hidden.value = "";
+  comboItems = [];
 }
 
 /**
@@ -745,19 +831,15 @@ function fillComplexes(dong) {
  *
  * 지금은 준공연도 하나뿐이다. 면적·층은 같은 단지 안에서도 집마다 달라서 채울 수 없다.
  */
-function applyComplex(option) {
-  const id = option?.value || "";
-  selectedComplex = id ? locations?.complexes.find((c) => c.complex_id === id) ?? null : null;
-
-  const dong = option?.dataset.dong;
-  if (dong) $("dong").value = dong;
+function applyComplex(complex) {
+  if (complex?.dong) $("dong").value = complex.dong;
 
   // 준공연도는 단지가 정한다. 직접 고치게 두면 실제와 다른 값으로 예측이 나가는데,
   // 사용자는 그게 자기가 바꾼 값 때문인 줄 모른다.
-  $("built_year").value = option?.dataset.builtYear || "";
+  $("built_year").value = complex?.built_year ?? "";
 
-  applyAreas(selectedComplex);
-  applyFloorRange(selectedComplex);
+  applyAreas(complex);
+  applyFloorRange(complex);
 }
 
 /**
@@ -824,26 +906,22 @@ function applyFloorRange(complex) {
 
 async function loadLocations(district) {
   const dongSelect = $("dong");
-  const complexSelect = $("complex_id");
-  const search = $("complex_search");
   const hint = $("complex-hint");
   locations = null;
 
-  // 자치구가 바뀌면 이전 자치구의 단지·검색어는 모두 무효다.
-  search.value = "";
-  search.disabled = true;
+  // 자치구가 바뀌면 이전 자치구의 단지·친 글자는 모두 무효다.
   selectedComplex = null;
   applyAreas(null);
   applyFloorRange(null);
 
   if (!district) {
     setPlaceholder(dongSelect, "자치구를 먼저 선택");
-    setPlaceholder(complexSelect, "자치구를 먼저 선택");
+    setComboPlaceholder("자치구를 먼저 선택");
     return;
   }
 
   setPlaceholder(dongSelect, "불러오는 중…");
-  setPlaceholder(complexSelect, "불러오는 중…");
+  setComboPlaceholder("불러오는 중…");
 
   try {
     locations = await getLocations(district);
@@ -855,7 +933,7 @@ async function loadLocations(district) {
           ? error.message
           : "단지 목록을 불러올 수 없습니다.";
     setPlaceholder(dongSelect, "목록 없음");
-    setPlaceholder(complexSelect, "목록 없음");
+    setComboPlaceholder("목록 없음");
     hint.textContent = `${reason} 단지 없이도 예측은 되지만 자치구 평균 수준의 추정이 됩니다.`;
     districtMap?.syncDongs();
     return;
@@ -870,8 +948,7 @@ async function loadLocations(district) {
       .map((d) => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`)
       .join("");
   dongSelect.disabled = false;
-  search.disabled = false;
-  fillComplexes("");
+  setComboPlaceholder("단지 이름을 치거나 눌러서 고르기", { enabled: true });
 
   // 지도는 이 목록을 보고 고를 수 있는 동과 아닌 동을 나눈다.
   districtMap?.syncDongs();
@@ -965,13 +1042,64 @@ function setupLocations() {
   $("district").addEventListener("change", (event) => loadLocations(event.target.value));
   $("dong").addEventListener("change", (event) => fillComplexes(event.target.value));
 
-  // 단지를 고르면 그 단지의 동과 준공연도를 같이 맞춰 준다.
-  $("complex_id").addEventListener("change", (event) => {
-    applyComplex(event.target.selectedOptions[0]);
+  setupComplexCombo();
+}
+
+/** 쳐서 거르는 단지 목록. 마우스로도 키보드로도 같은 목록을 쓴다. */
+function setupComplexCombo() {
+  const { input, toggle, list } = comboEls();
+
+  input.addEventListener("input", () => {
+    comboQuery = input.value;
+    fillComplexes($("dong").value);
   });
 
-  // 검색은 동 선택과 같은 목록을 다시 그린다.
-  $("complex_search").addEventListener("input", () => fillComplexes($("dong").value));
+  // 칸을 누르면 목록이 열린다. 친 글자가 없으니 전체가 보인다.
+  input.addEventListener("mousedown", () => {
+    if (!comboOpen()) setTimeout(openCombo, 0);
+  });
+
+  toggle.addEventListener("mousedown", (event) => {
+    event.preventDefault(); // 포커스를 input 에 둔 채로 연다
+    if (comboOpen()) closeCombo();
+    else {
+      input.focus();
+      openCombo();
+    }
+  });
+
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (!comboOpen()) openCombo();
+      else setComboActive(comboActive + (event.key === "ArrowDown" ? 1 : -1));
+      return;
+    }
+    if (event.key === "Enter" && comboOpen()) {
+      event.preventDefault(); // 폼이 제출되지 않게
+      if (comboItems[comboActive]) chooseComplex(comboItems[comboActive]);
+      return;
+    }
+    if (event.key === "Escape" && comboOpen()) {
+      event.preventDefault();
+      closeCombo();
+    }
+  });
+
+  // mousedown 으로 받는다. click 까지 가면 그 전에 blur 가 먼저 목록을 닫는다.
+  list.addEventListener("mousedown", (event) => {
+    const row = event.target.closest("[data-index]");
+    if (!row) return;
+    event.preventDefault();
+    chooseComplex(comboItems[Number(row.dataset.index)]);
+  });
+
+  input.addEventListener("blur", () => {
+    // blur 직후 바로 닫으면 목록 클릭이 먹지 않는 브라우저가 있어 한 틱 미룬다.
+    setTimeout(() => {
+      if (document.activeElement !== input) closeCombo();
+    }, 0);
+  });
 }
 
 function setupAutoValues() {
