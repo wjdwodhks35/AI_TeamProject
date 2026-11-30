@@ -30,6 +30,41 @@ function shortLabel(name) {
   return name.length <= 2 ? name : name.slice(0, -1);
 }
 
+/**
+ * 법정동 경계는 170KB 라서 처음부터 받지 않는다. 구를 확대할 때 한 번만 받는다.
+ * 전체 지도만 보고 끝내는 사람은 받지 않아도 된다.
+ */
+let dongGeoPromise = null;
+function loadDongGeo() {
+  dongGeoPromise ??= import("./seoul-dong-geo.js").then((m) => m.SEOUL_DONG_GEO);
+  return dongGeoPromise;
+}
+
+function createDong(dong, selectable) {
+  const group = document.createElementNS(SVG_NS, "g");
+  group.setAttribute("class", selectable ? "dong" : "dong empty");
+  group.dataset.dong = dong.name;
+
+  const title = document.createElementNS(SVG_NS, "title");
+  title.textContent = selectable ? dong.name : `${dong.name} (거래 없음)`;
+
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("d", dong.d);
+
+  group.append(title, path);
+
+  // 거래가 있는 동만 이름을 적는다. 영등포구처럼 동이 34개인 구는 전부 적으면
+  // 글자가 서로 겹쳐서 하나도 못 읽는다.
+  if (selectable) {
+    const label = document.createElementNS(SVG_NS, "text");
+    label.setAttribute("x", dong.lx);
+    label.setAttribute("y", dong.ly);
+    label.textContent = dong.name;
+    group.append(label);
+  }
+  return group;
+}
+
 function createDistrict(gu) {
   const group = document.createElementNS(SVG_NS, "g");
   group.setAttribute("class", "gu");
@@ -54,34 +89,40 @@ function createDistrict(gu) {
 }
 
 const FULL_VIEW = [0, 0, MAP_WIDTH, MAP_HEIGHT];
-const ZOOM_PADDING = 0.18; // 고른 구 둘레에 남기는 여백 (구 크기 대비)
 const ZOOM_MS = 260;
 
-/** 고른 구가 화면을 채우도록 viewBox 를 계산한다. 가로세로 비율은 그대로 둔다. */
-function frameFor(box) {
-  const pad = Math.max(box.width, box.height) * ZOOM_PADDING;
-  const w = box.width + pad * 2;
-  const h = box.height + pad * 2;
+// 대상 둘레에 남기는 여백 (대상 크기 대비). 동은 구보다 훨씬 작아서 딱 맞게 잡으면
+// 어디를 보고 있는지 알 수 없다. 이웃 동이 같이 보이도록 여백을 넉넉히 준다.
+const PADDING_DISTRICT = 0.18;
+const PADDING_DONG = 0.9;
+
+// 더는 확대하지 않는 한계. 당산동1가처럼 아주 작은 동까지 꽉 채우면 배경이 사라져서
+// 오히려 위치를 못 읽는다.
+const MIN_VIEW_WIDTH = MAP_WIDTH / 7;
+
+/** 대상이 화면을 채우도록 viewBox 를 계산한다. 가로세로 비율은 그대로 둔다. */
+function frameFor(box, padding) {
+  const pad = Math.max(box.width, box.height) * padding;
   const ratio = MAP_WIDTH / MAP_HEIGHT;
-  const [fw, fh] = w / h > ratio ? [w, w / ratio] : [h * ratio, h];
-  return [
-    box.x + box.width / 2 - fw / 2,
-    box.y + box.height / 2 - fh / 2,
-    fw,
-    fh,
-  ];
+  let w = box.width + pad * 2;
+  let h = box.height + pad * 2;
+  [w, h] = w / h > ratio ? [w, w / ratio] : [h * ratio, h];
+  if (w < MIN_VIEW_WIDTH) [w, h] = [MIN_VIEW_WIDTH, MIN_VIEW_WIDTH / ratio];
+  return [box.x + box.width / 2 - w / 2, box.y + box.height / 2 - h / 2, w, h];
 }
 
 /**
  * 지도를 그리고 select 와 양방향으로 묶는다.
  *
- * 자치구를 고르면 그 구로 확대한다. 동 단위 경계 데이터가 없어서 지도에서 동까지
- * 고르지는 못하고, 확대는 "지금 어디를 보고 있는지" 를 보여주는 역할만 한다.
+ * 자치구를 고르면 그 구로 확대하면서 법정동 경계를 덮어 그린다. 거기서 동을 누르면
+ * 동까지 고를 수 있다. 값은 전부 기존 select 들이 들고 있고 지도는 입력 수단일 뿐이다.
  *
  * @param {HTMLElement} container 지도를 넣을 자리
  * @param {HTMLSelectElement} select 자치구 값을 들고 있는 요소
+ * @param {HTMLSelectElement} dongSelect 법정동 값을 들고 있는 요소
+ * @returns {{ syncDongs: () => void }} 동 목록이 바뀐 뒤 호출하면 지도를 다시 맞춘다
  */
-export function setupDistrictMap(container, select) {
+export function setupDistrictMap(container, select, dongSelect) {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", FULL_VIEW.join(" "));
   svg.setAttribute("class", "seoul-map");
@@ -94,6 +135,11 @@ export function setupDistrictMap(container, select) {
     groups.set(gu.name, group);
     svg.append(group);
   }
+
+  // 동 레이어는 구 위에 겹친다. 마지막에 append 해야 클릭이 동에 먼저 닿는다.
+  const dongLayer = document.createElementNS(SVG_NS, "g");
+  dongLayer.setAttribute("class", "dong-layer");
+  svg.append(dongLayer);
 
   const reset = document.createElement("button");
   reset.type = "button";
@@ -110,7 +156,7 @@ export function setupDistrictMap(container, select) {
     svg.style.setProperty("--map-scale", (view[2] / MAP_WIDTH).toFixed(4));
   }
 
-  function moveTo(target) {
+  function moveTo(target, settled = () => {}) {
     cancelAnimationFrame(frame);
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const from = current.slice();
@@ -118,6 +164,7 @@ export function setupDistrictMap(container, select) {
     current = target;
     if (reduced) {
       applyView(target);
+      settled();
       return;
     }
     const step = (now) => {
@@ -125,8 +172,42 @@ export function setupDistrictMap(container, select) {
       const ease = 1 - (1 - t) ** 3;
       applyView(from.map((v, i) => v + (target[i] - v) * ease));
       if (t < 1) frame = requestAnimationFrame(step);
+      else settled();
     };
     frame = requestAnimationFrame(step);
+  }
+
+  /**
+   * 동 이름을 적을 자리가 있는 곳에만 적는다.
+   *
+   * 영등포구는 동이 34개인데 당산동1~6가처럼 작은 동이 몰려 있다. 전부 적으면
+   * 글자가 서로 겹쳐서 하나도 못 읽는다. 큰 동부터 자리를 잡고, 자기 영역 밖으로
+   * 넘치거나 이미 적은 이름과 겹치면 그 이름은 적지 않는다. 안 적힌 동도 누르는
+   * 데는 지장이 없고, 마우스를 올리면 <title> 로 이름이 뜬다.
+   *
+   * 확대 배율에 따라 글자 크기가 달라지므로 확대가 끝난 뒤에 재야 한다.
+   */
+  function placeLabels() {
+    const groups = [...dongLayer.children]
+      .map((g) => ({ g, text: g.querySelector("text"), box: g.querySelector("path").getBBox() }))
+      .filter((it) => it.text)
+      .sort((a, b) => b.box.width * b.box.height - a.box.width * a.box.height);
+
+    const placed = [];
+    for (const { text, box } of groups) {
+      text.style.display = ""; // 다시 잴 수 있게 먼저 되돌린다
+      const label = text.getBBox();
+      const fits = label.width <= box.width * 0.95 && label.height <= box.height * 0.95;
+      const clear = !placed.some(
+        (p) =>
+          label.x < p.x + p.width &&
+          p.x < label.x + label.width &&
+          label.y < p.y + p.height &&
+          p.y < label.y + label.height,
+      );
+      if (fits && clear) placed.push(label);
+      else text.style.display = "none";
+    }
   }
 
   /** 고른 구를 칠한다. 확대 여부와는 별개다 — 전체 지도에서도 어디를 골랐는지 보여야 한다. */
@@ -134,17 +215,99 @@ export function setupDistrictMap(container, select) {
     for (const [name, group] of groups) {
       group.classList.toggle("selected", name === select.value);
     }
+    for (const group of dongLayer.children) {
+      group.classList.toggle("selected", group.dataset.dong === dongSelect.value);
+    }
+  }
+
+  // 구를 빠르게 연달아 누르면 늦게 온 응답이 먼저 온 것을 덮어쓸 수 있다.
+  let drawToken = 0;
+
+  /**
+   * 지금 확대한 구의 법정동을 그린다. 어느 동을 고를 수 있는지는 dongSelect 의
+   * option 이 이미 알고 있다 (app.js 가 API 응답으로 채운다). 따로 받아오지 않는다.
+   */
+  async function drawDongs(district) {
+    const token = ++drawToken;
+    if (!district) {
+      dongLayer.replaceChildren();
+      return;
+    }
+
+    const geo = await loadDongGeo();
+    if (token !== drawToken) return; // 그 사이 다른 구로 넘어갔다
+
+    const selectable = new Set(
+      [...dongSelect.options].map((o) => o.value).filter(Boolean),
+    );
+    // 동도 그 구의 색을 쓴다. 고른 동을 칠할 때 지도와 같은 계열로 보이게 하려는 것.
+    dongLayer.style.setProperty("--gu-h", DISTRICT_HUE[district] ?? 0);
+    dongLayer.replaceChildren(
+      ...(geo[district] ?? []).map((dong) => createDong(dong, selectable.has(dong.name))),
+    );
+    paint();
+    // 동 도형이 이제야 생겼으므로, 동까지 들어가 있는 상태면 다시 맞춘다.
+    if (zoom.dong) applyZoom();
+    else placeLabels();
+  }
+
+  /**
+   * 지금 어디까지 들어가 있는지. 서울 전체 → 자치구 → 법정동 세 단계다.
+   * 선택값(select)과는 따로 둔다. 전체 보기로 나와도 고른 구는 그대로여야 하니까.
+   */
+  let zoom = { gu: null, dong: null };
+
+  /** 되돌아가기 단추. 한 번에 서울까지 나가지 않고 한 단계씩 올라간다. */
+  function updateReset() {
+    reset.hidden = !zoom.gu;
+    reset.textContent = zoom.dong ? `${zoom.gu} 전체` : "서울 전체";
+  }
+
+  /** zoom 상태대로 화면을 옮긴다. */
+  function applyZoom() {
+    const gu = zoom.gu ? groups.get(zoom.gu) : null;
+    svg.classList.toggle("zoomed", Boolean(gu));
+    updateReset();
+
+    let target = FULL_VIEW.slice();
+    if (zoom.dong) {
+      const el = dongLayer.querySelector(`[data-dong="${CSS.escape(zoom.dong)}"] path`);
+      if (el) target = frameFor(el.getBBox(), PADDING_DONG);
+      else if (gu) target = frameFor(gu.querySelector("path").getBBox(), PADDING_DISTRICT);
+    } else if (gu) {
+      target = frameFor(gu.querySelector("path").getBBox(), PADDING_DISTRICT);
+    }
+    moveTo(target, placeLabels);
   }
 
   /** 한 구로 확대하거나(name), 서울 전체로 되돌린다(null). 선택은 건드리지 않는다. */
   function zoomTo(name) {
-    const chosen = name ? groups.get(name) : null;
-    svg.classList.toggle("zoomed", Boolean(chosen));
-    reset.hidden = !chosen;
-    moveTo(chosen ? frameFor(chosen.querySelector("path").getBBox()) : FULL_VIEW.slice());
+    zoom = { gu: name || null, dong: null };
+    applyZoom();
+    drawDongs(zoom.gu);
+  }
+
+  /** 고른 동으로 한 단계 더 들어간다. 동 도형이 이미 그려져 있어야 한다. */
+  function zoomToDong(name) {
+    zoom = { ...zoom, dong: name || null };
+    applyZoom();
   }
 
   svg.addEventListener("click", (event) => {
+    // 확대한 상태에서는 동이 구보다 위에 있다. 동을 먼저 본다.
+    const dong = event.target.closest(".dong");
+    if (dong) {
+      if (dong.classList.contains("empty")) return; // 거래가 없는 동은 고를 게 없다
+      const name = dong.dataset.dong;
+      if (dongSelect.value !== name) {
+        dongSelect.value = name;
+        dongSelect.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      paint();
+      zoomToDong(name); // 들어가면 이웃 동 이름까지 읽힌다
+      return;
+    }
+
     const group = event.target.closest(".gu");
     if (!group) return;
     const name = group.dataset.district;
@@ -161,16 +324,29 @@ export function setupDistrictMap(container, select) {
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  // 전체 보기로 돌아갈 뿐, 고른 자치구는 그대로 둔다. 여기서 선택까지 풀면
-  // 동·단지·준공연도가 같이 날아간다.
-  reset.addEventListener("click", () => zoomTo(null));
+  // 한 단계씩 올라간다: 동 → 구 → 서울. 선택값은 건드리지 않는다. 여기서 선택까지
+  // 풀면 동·단지·준공연도가 같이 날아간다.
+  reset.addEventListener("click", () => {
+    if (zoom.dong) zoomToDong(null);
+    else zoomTo(null);
+  });
 
   select.addEventListener("change", () => {
     paint();
     zoomTo(select.value || null);
   });
 
+  // 목록에서 동을 골라도 지도가 따라가야 한다. 지도로 고른 경우는 이미 옮겨 놨고,
+  // zoomToDong 이 같은 값이면 하는 일이 없다.
+  dongSelect.addEventListener("change", () => {
+    paint();
+    if (zoom.gu) zoomToDong(dongSelect.value || null);
+  });
+
   container.replaceChildren(svg, reset);
   paint();
   zoomTo(select.value || null);
+
+  // 동 목록은 API 응답이라 늦게 온다. app.js 가 채운 뒤 이걸 불러서 다시 맞춘다.
+  return { syncDongs: () => drawDongs(select.value || null) };
 }

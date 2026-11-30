@@ -37,6 +37,9 @@ let selectedComplex = null;
 /** 자치구를 고르고 나서의 단지 안내문. 검색 상태를 띄웠다가 되돌릴 때 쓴다. */
 let complexHintBase = "";
 
+/** 지도 핸들. 동 목록을 받아온 뒤 지도에 어느 동을 고를 수 있는지 알려주려고 들고 있다. */
+let districtMap = null;
+
 /**
  * 배포된 회귀 모델의 test 구간 평균오차(MAE). 큰 숫자 하나만 띄우면 그 값이 정확한
  * 것처럼 보여서 같이 보여준다. **모델을 다시 학습하면 이 값도 고쳐야 한다** —
@@ -783,6 +786,7 @@ async function loadLocations(district) {
     setPlaceholder(dongSelect, "목록 없음");
     setPlaceholder(complexSelect, "목록 없음");
     hint.textContent = `${reason} 단지 없이도 예측은 되지만 자치구 평균 수준의 추정이 됩니다.`;
+    districtMap?.syncDongs();
     return;
   }
 
@@ -799,6 +803,9 @@ async function loadLocations(district) {
   dongSelect.disabled = false;
   search.disabled = false;
   fillComplexes("");
+
+  // 지도는 이 목록을 보고 고를 수 있는 동과 아닌 동을 나눈다.
+  districtMap?.syncDongs();
 }
 
 // ---------------------------------------------------------------- 규제 표시
@@ -905,7 +912,7 @@ function setupRunButtons() {
 setupDistricts();
 setupLocations();
 setupRegulation();
-setupDistrictMap($("district-map"), $("district"));
+districtMap = setupDistrictMap($("district-map"), $("district"), $("dong"));
 setupTabs();
 setupPriceHint();
 setupMockToggle();

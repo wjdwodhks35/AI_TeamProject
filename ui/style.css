@@ -220,8 +220,30 @@ button.ghost {
   fill: hsl(var(--gu-h), 10%, 76%);
 }
 
+/* 고른 곳은 그 구의 고유 색으로 칠한다. 지도 전체는 거의 무채색이라, 한 곳만
+ * 채도를 올리면 색이 많아 보이지 않으면서도 어디를 골랐는지 바로 보인다. */
 .gu.selected path {
-  fill: #2b2b2b;
+  fill: hsl(var(--gu-h), 42%, 68%);
+}
+
+/* 확대하면 그 구 안에 법정동을 그린다. 구가 검게 칠해져 있으면 동이 안 보이므로
+ * 확대 상태에서는 구를 바탕으로 돌리고, 어둡게 칠하는 대상을 '고른 동'으로 넘긴다. */
+.seoul-map.zoomed .gu.selected path {
+  fill: hsl(var(--gu-h), 8%, 92%);
+}
+
+/* 확대하면 동 이름이 자리를 대신한다. 구 이름까지 겹쳐 적으면 둘 다 못 읽는다. */
+.seoul-map.zoomed .gu.selected text {
+  display: none;
+}
+
+/* 확대 중에는 옆 구가 맥락일 뿐이다. 뒤로 물린다. */
+.seoul-map.zoomed .gu:not(.selected) {
+  opacity: 0.45;
+}
+
+.seoul-map.zoomed .gu:not(.selected):hover path {
+  fill: hsl(var(--gu-h), 10%, 76%);
 }
 
 .gu text {
@@ -235,7 +257,9 @@ button.ghost {
 }
 
 .gu.selected text {
-  fill: #fff;
+  /* 선택색이 중간 밝기라 흰 글씨는 안 읽힌다. */
+  fill: #1a1a1a;
+  font-weight: 600;
 }
 
 /* 확대했을 때 전체로 돌아가는 단추. 지도 위에 겹쳐 둔다. */
@@ -257,6 +281,49 @@ button.ghost {
 
 .map-reset:hover {
   border-color: var(--text);
+}
+
+/* ------------------------------------------------------- 법정동 (확대했을 때) */
+
+.dong path {
+  fill: transparent;
+  stroke: #fff;
+  stroke-width: 0.8;
+  cursor: pointer;
+  transition: fill 0.1s;
+}
+
+.dong:hover path {
+  fill: rgb(0 0 0 / 12%);
+}
+
+.dong.selected path {
+  fill: hsl(var(--gu-h), 42%, 68%);
+}
+
+/* 거래가 없는 동은 고를 게 없다. 빗금 대신 옅게 덮어서 '여긴 아니다'만 알린다. */
+.dong.empty path {
+  fill: rgb(0 0 0 / 5%);
+  cursor: default;
+}
+
+.dong.empty:hover path {
+  fill: rgb(0 0 0 / 5%);
+}
+
+.dong text {
+  /* 구 라벨보다 작게. 확대 배율만큼 되돌려 글자 크기를 유지한다. */
+  font-size: calc(10px * var(--map-scale, 1));
+  text-anchor: middle;
+  dominant-baseline: middle;
+  fill: #4a4a4a;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dong.selected text {
+  fill: #1a1a1a;
+  font-weight: 600;
 }
 
 /* ---------------------------------------------------------------- 탭 */
