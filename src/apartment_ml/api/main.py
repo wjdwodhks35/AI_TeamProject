@@ -519,13 +519,15 @@ def create_app(
             raise _not_ready(str(exc)) from exc
 
         warnings = _location_warnings(body, request.app.state.complex_directory)
-        # 구간이 넓은 이유를 나눠서 알려 준다. 대부분은 시점이 아니라 개별 거래 편차다.
+        # 구간이 넓은 이유를 나눠서 알려 준다. 대부분은 시점이 아니라 현재 시점 추정
+        # 오차다. 그 오차가 '어쩔 수 없는 시장 편차' 는 아니다 — 같은 단지·평형·달의
+        # 실거래는 ±5% 안에 모여 있고 나머지는 모델이 못 맞히는 몫이다
+        # (docs/MODEL_PLAN.md §5).
         base_pct = (math.exp(BAND_Z * getattr(model, "log_residual_sd_", 0.0)) - 1) * 100
         last_pct = (points[-1].high_krw / points[-1].price_krw - 1) * 100
         warnings.append(
             f"{body.months}개월 뒤 구간은 ±{last_pct:.0f}% 입니다. 이 가운데 ±{base_pct:.0f}%p 는 "
-            f"시점과 무관하게 같은 조건에서도 거래마다 가격이 다르기 때문이고, 나머지가 "
-            f"시세를 내다보는 몫입니다."
+            f"시점과 무관한 현재 시점 추정 오차이고, 나머지가 시세를 내다보는 몫입니다."
         )
         return ForecastResponse(
             base_month=str(forecaster.last_month),
