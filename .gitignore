@@ -48,3 +48,6 @@ models/*
 
 # Notebooks checkpoints
 .ipynb_checkpoints/
+
+# Claude 가 코드를 옮길 때 쓰는 임시 패치
+claude-patches/

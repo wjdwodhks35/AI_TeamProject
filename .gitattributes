@@ -1,4 +1,14 @@
+# 줄바꿈은 저장소가 정한다. 각자 git 설정(core.autocrlf)에 맡기면 사람마다
+# 다르게 커밋돼서, 한 줄 고친 PR 에 파일 전체가 바뀐 것처럼 뜬다.
+#
+# text=auto: 저장소에는 항상 LF 로 넣는다. 작업 폴더가 CRLF 여도 git 이
+# 비교할 때 맞춰 보므로 '수정됨'으로 뜨지 않는다.
+* text=auto
+
 # 개발은 Windows, 배포는 Linux. 셸 스크립트의 줄바꿈은 반드시 LF 여야 한다.
 # CRLF 가 섞이면 리눅스에서 ./deploy.sh 가 "bad interpreter" 로 실패한다.
 *.sh text eol=lf
 *.bat text eol=crlf
+
+# 모델 파일은 바이트 그대로 둔다. 변환하면 깨진다.
+*.joblib binary
