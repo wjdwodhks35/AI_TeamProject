@@ -53,9 +53,8 @@ let marketLastMonth = null;
  */
 const MODEL_MAE_KRW = 113_000_000;
 
-const BUILT_YEAR_HINT = "1950 ~ 2030, 비워도 됨. 단지를 고르면 자동으로 들어갑니다.";
-const AREA_HINT = "10 ~ 400. 단지를 고르면 그 단지의 평형만 고르게 됩니다.";
-const FLOOR_HINT = "-5 ~ 100 (지하는 음수)";
+const AREA_HINT = "10 ~ 400";
+const FLOOR_HINT = "-5 ~ 100";
 
 // ---------------------------------------------------------------- 숫자 표시
 
@@ -470,7 +469,7 @@ function bandChart(points, rateLines = [], active = null) {
   );
 }
 
-function forecastTable(points) {
+function forecastTable(points, open = false) {
   const body = points
     .map(
       (p) =>
@@ -479,7 +478,7 @@ function forecastTable(points) {
     )
     .join("");
   return (
-    `<details class="table-view"><summary>숫자로 보기</summary>` +
+    `<details class="table-view"${open ? " open" : ""}><summary>숫자로 보기</summary>` +
     `<table><thead><tr><th>달</th><th>예상</th><th>범위</th></tr></thead>` +
     `<tbody>${body}</tbody></table></details>`
   );
@@ -525,7 +524,7 @@ function ratePicker(lines, active) {
   return `<div class="rate-pick" role="group" aria-label="기준금리"><span>기준금리</span>${chips}</div>`;
 }
 
-function renderForecast(container, data, activeRate = null) {
+function renderForecast(container, data, activeRate = null, open = false) {
   const points = data.points ?? [];
   if (points.length === 0) {
     container.innerHTML = `<div class="box bad"><h3>전망 없음</h3><p>예측 결과가 비어 있습니다.</p></div>`;
@@ -539,7 +538,6 @@ function renderForecast(container, data, activeRate = null) {
 
   container.innerHTML = `<div class="box">
       <h3>향후 ${view.length}개월 예상 거래가격</h3>
-      <p class="hint">${escapeHtml(data.base_month)} 실거래 기준</p>
       ${bandChart(view, lines, active)}
       ${ratePicker(lines, active)}
       ${rows([
@@ -549,8 +547,7 @@ function renderForecast(container, data, activeRate = null) {
           `${formatKrw(last.inner_low_krw)} ~ ${formatKrw(last.inner_high_krw)}`,
         ],
       ])}
-      ${forecastTable(view)}
-      ${forecastNotes()}
+      ${forecastTable(view, open)}
       ${warningList(data.warnings)}
     </div>`;
 
@@ -558,24 +555,13 @@ function renderForecast(container, data, activeRate = null) {
   // 갈아 끼우므로 리스너도 매번 새로 단다.
   container.querySelector(".rate-pick")?.addEventListener("click", (event) => {
     const chip = event.target.closest("button[data-rate]");
-    if (chip) renderForecast(container, data, Number(chip.dataset.rate));
+    // 표를 펼쳐 둔 채로 금리를 바꾸면 펼친 상태 그대로 둔다. 숫자를 비교하려고
+    // 연 건데 다시 그릴 때마다 접히면 매번 다시 열어야 한다.
+    const wasOpen = container.querySelector("details.table-view")?.open ?? false;
+    if (chip) renderForecast(container, data, Number(chip.dataset.rate), wasOpen);
   });
 }
 
-/**
- * 가정은 접어 둔다. 화면에 늘 띄우면 길어서 아무도 안 읽는데, 빼 버리면 금리별
- * 경로를 측정값으로 오해한다. 접어 두면 둘 다 피할 수 있다.
- */
-function forecastNotes() {
-  return (
-    `<details class="table-view"><summary>가정</summary><ul>` +
-    `<li>규제는 지금과 같이 유지된다고 둡니다.</li>` +
-    `<li>금리별 경로의 기울기는 데이터로 정하지 못해 저희가 넣은 값입니다. ` +
-    `높이의 차이는 학습된 것이지만, 기울기 차이는 가정입니다.</li>` +
-    `<li>과거 추세를 그대로 연장하면 더 틀려서, 현재 수준을 유지하며 약한 추세만 ` +
-    `반영합니다.</li></ul></details>`
-  );
-}
 
 const RUNNERS = {
   price: {
@@ -752,16 +738,7 @@ function applyComplex(option) {
   if (dong) $("dong").value = dong;
 
   const builtYear = option?.dataset.builtYear;
-  const input = $("built_year");
-  const hint = $("built-year-hint");
-  if (builtYear) {
-    input.value = builtYear;
-    hint.textContent = `${option.textContent.trim().split(" (")[0]} 준공연도입니다. 고치면 그 값이 쓰입니다.`;
-  } else if (option?.value) {
-    hint.textContent = "이 단지는 준공연도가 없어 비워 뒀습니다. 알면 직접 넣으세요.";
-  } else {
-    hint.textContent = BUILT_YEAR_HINT;
-  }
+  if (builtYear) $("built_year").value = builtYear;
 
   applyAreas(selectedComplex);
   applyFloorRange(selectedComplex);
@@ -797,17 +774,31 @@ function applyAreas(complex) {
 
   select.hidden = false;
   input.hidden = true;
-  hint.textContent = `이 단지에 있는 평형 ${areas.length}개입니다.`;
+  hint.textContent = `이 단지의 평형 ${areas.length}개`;
 }
 
-/** 층은 자유 입력으로 두되, 그 단지의 실제 범위를 알려 준다. */
+/**
+ * 층은 자유 입력으로 두되, 그 단지의 실제 범위를 알려 주고 **가운데 층을 미리
+ * 넣어 둔다.** 꼭 채워야 하는 칸인데 처음 쓰는 사람은 몇 층을 넣어야 할지 알 수
+ * 없다. 가운데 층이면 그 단지에서 가장 평범한 값이라 적어도 틀린 자리는 아니다.
+ */
 function applyFloorRange(complex) {
   const hint = $("floor-hint");
-  if (complex?.floor_min === null || complex?.floor_min === undefined) {
+  const input = $("floor");
+  const min = complex?.floor_min;
+  const max = complex?.floor_max;
+  if (min === null || min === undefined || max === null || max === undefined) {
     hint.textContent = FLOOR_HINT;
     return;
   }
-  hint.textContent = `${complex.floor_min} ~ ${complex.floor_max}층 (실거래 기준)`;
+  hint.textContent = `${min} ~ ${max}층`;
+
+  // 비어 있거나 이 단지에 없는 층이면 가운데로 되돌린다. 사용자가 범위 안의 층을
+  // 직접 넣어 둔 경우는 건드리지 않는다.
+  const now = Number(input.value);
+  if (!input.value || !Number.isFinite(now) || now < min || now > max) {
+    input.value = String(Math.round((min + max) / 2));
+  }
 }
 
 async function loadLocations(district) {
@@ -821,7 +812,6 @@ async function loadLocations(district) {
   search.value = "";
   search.disabled = true;
   selectedComplex = null;
-  $("built-year-hint").textContent = BUILT_YEAR_HINT;
   applyAreas(null);
   applyFloorRange(null);
 
@@ -851,8 +841,7 @@ async function loadLocations(district) {
   }
 
   complexHintBase =
-    `${district} 단지 ${locations.complexes.length.toLocaleString("ko-KR")}개. ` +
-    `비워 두면 자치구 평균으로만 추정해서 오차가 3배 가까이 커집니다.`;
+    `단지 ${locations.complexes.length.toLocaleString("ko-KR")}개 · 비우면 오차 3배`;
   hint.textContent = complexHintBase;
 
   dongSelect.innerHTML =
@@ -883,7 +872,7 @@ async function refreshBaseRate() {
   const line = $("base-rate-state");
   const on = $("contract_date").value;
   if (!on) {
-    line.textContent = "계약일을 고르면 여기에 표시됩니다.";
+    line.textContent = "";
     return;
   }
 
@@ -897,8 +886,8 @@ async function refreshBaseRate() {
 
   line.textContent =
     info.base_rate === null || info.base_rate === undefined
-      ? `${on} 기준금리: 이력에 없는 시기라 비워 둡니다.`
-      : `${on} 기준금리: ${info.base_rate.toFixed(2)}%`;
+      ? "기준금리 이력 없음"
+      : `기준금리 ${info.base_rate.toFixed(2)}%`;
 
   showMarketNote(on);
 }
@@ -916,11 +905,7 @@ function showMarketNote(on) {
   }
   const late = on.slice(0, 7) > marketLastMonth;
   note.hidden = !late;
-  if (late) {
-    note.textContent =
-      `실거래 집계는 ${marketLastMonth} 까지입니다. 그 이후 계약일은 모두 ` +
-      `${marketLastMonth} 시세 수준으로 계산됩니다.`;
-  }
+  if (late) note.textContent = `실거래 집계는 ${marketLastMonth} 까지입니다.`;
 }
 
 async function refreshRegulation() {
@@ -929,7 +914,7 @@ async function refreshRegulation() {
   const on = $("contract_date").value;
 
   if (!district || !on) {
-    line.textContent = "자치구와 계약일을 고르면 여기에 표시됩니다.";
+    line.textContent = "자치구를 고르면 규제가 표시됩니다.";
     return;
   }
 
@@ -951,10 +936,8 @@ async function refreshRegulation() {
     state.land_permit && "토지거래허가구역",
   ].filter(Boolean);
 
-  line.textContent =
-    on_.length === 0
-      ? `${state.on} 기준 ${state.district}: 해당 없음`
-      : `${state.on} 기준 ${state.district}: ${on_.join(", ")}`;
+  // 적용되는 규제만 적는다. 날짜·자치구는 바로 위 칸에 이미 있다.
+  line.textContent = on_.length === 0 ? "규제 없음" : on_.join(" · ");
 }
 
 function setupLocations() {

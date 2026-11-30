@@ -174,11 +174,26 @@ button.ghost {
 
 .district-picker {
   display: grid;
-  /* 단지명이 길어서 190px 보다 넓게 둔다 */
-  grid-template-columns: minmax(0, 1fr) 230px;
+  /* 오른쪽 칸이 입력을 전부 받는다. 지도 아래로 흩어 놓으면 눈이 위아래로 오가야
+   * 하는데, 지도를 누르고 바로 옆에서 이어 가면 한 방향으로 끝난다. */
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 1.5rem;
   align-items: start;
   margin-top: 0.75rem;
+}
+
+/* 지도와 그 지도가 정하는 값(규제·기준금리)을 한 덩어리로 둔다. 자치구를 누르면
+ * 바로 아래에서 무엇이 걸려 있는지 보이고, 입력은 오른쪽에서 이어 간다. */
+.district-side {
+  display: grid;
+  align-content: start;
+}
+
+/* 짧은 입력 둘을 한 줄에. 계약일·준공연도, 전용면적·층처럼 묶어 둔다. */
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
 }
 
 /* 지도 옆 칸에 자치구 -> 동 -> 단지를 세로로 좁혀 간다 */
@@ -527,12 +542,22 @@ table.kv th {
   padding: 0.15rem 0.3rem;
 }
 
-/* 규제·기준금리는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 둔다. */
+/* 규제·기준금리는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 두고,
+ * 지도 바로 아래에 붙여서 '이 자치구에 지금 걸려 있는 것' 으로 읽히게 한다. */
 .auto-value {
   color: var(--text);
+  font-size: 0.9rem;
   border-left: 2px solid var(--line);
   padding-left: 0.6rem;
-  margin-top: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+
+.auto-value + .auto-value {
+  margin-top: 0.25rem;
+}
+
+.auto-value:empty {
+  display: none;
 }
 
 /* 기준금리 고르기. 설명 문장("굵은 선이 현재 금리…") 대신 이 줄이 범례 노릇을
@@ -583,4 +608,10 @@ table.kv th {
 .rate-pick .chip:focus-visible {
   outline: 2px solid var(--text);
   outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+  .field-pair {
+    grid-template-columns: 1fr;
+  }
 }
