@@ -137,10 +137,26 @@ class ForecastPointOut(BaseModel):
     high_krw: int = Field(..., description="80% 구간 상한")
 
 
+class RateLineOut(BaseModel):
+    """기준금리를 한 값으로 유지했을 때의 경로. 구간은 현재 금리 선에만 붙는다."""
+
+    base_rate: float
+    is_current: bool = Field(..., description="오늘 기준금리와 같은 선인지")
+    prices_krw: list[int] = Field(..., description="points 와 같은 순서의 달별 예측가격")
+
+
 class ForecastResponse(BaseModel):
     base_month: str = Field(..., description="예측의 출발이 되는 마지막 실거래 집계월")
     model_name: str
     points: list[ForecastPointOut]
+    rate_lines: list[RateLineOut] = Field(
+        default_factory=list,
+        description=(
+            "금리를 0.5~3.5% 로 유지했을 때의 경로들. 금리는 높이(회귀 입력)와 "
+            "기울기(가정한 월 상승률 가감) 두 경로로 들어간다. 기울기는 모델이 추정한 "
+            "값이 아니라 가정값이다 — forecast.RATE_GROWTH_PER_PP 참고"
+        ),
+    )
     warnings: list[str] = Field(default_factory=list)
 
 

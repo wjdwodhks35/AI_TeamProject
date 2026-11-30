@@ -9,9 +9,11 @@ import pytest
 from apartment_ml import schemas as S
 from apartment_ml.models.forecast import (
     MAX_HORIZON,
+    SCENARIO_RATES,
     ForecastError,
     MarketIndexForecaster,
     forecast_prices,
+    forecast_rate_lines,
 )
 from apartment_ml.models.market_index import MarketIndex
 
@@ -103,3 +105,53 @@ def test_rejects_short_history():
         MarketIndexForecaster().fit(history(months=6))
     with pytest.raises(ForecastError, match="fit"):
         MarketIndexForecaster.from_index(MarketIndex())
+
+
+class _RateFake:
+    """금리 자체에는 반응하지 않는 스텁. 선이 벌어지는 건 rate_delta 때문이어야 한다."""
+
+    name = "fake"
+    market_ = None
+    log_residual_sd_ = 0.1
+
+    def predict_with_market(self, frame, market):
+        return np.exp(market.transform(frame)) * 1000.0
+
+
+def _one_row() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            S.CONTRACT_DATE: [pd.Timestamp("2025-01-15")],
+            S.DISTRICT: ["강남구"],
+            S.AREA_M2: [84.0],
+            S.BASE_RATE: [3.0],
+        }
+    )
+
+
+def test_rate_lines_diverge_over_time():
+    """금리 선은 평행하면 안 된다 — 12개월을 그려도 정보가 늘지 않기 때문이다.
+
+    높이는 회귀가(여기 스텁은 반응하지 않는다), 기울기는 RATE_GROWTH_PER_PP 가정이
+    만든다. 가정이 들어갔으므로 지평이 길수록 벌어져야 한다.
+    """
+    f = MarketIndexForecaster().fit(history())
+    lines = forecast_rate_lines(_RateFake(), _one_row(), f, 12, current_rate=3.0)
+
+    assert len(lines) == len(SCENARIO_RATES)
+    assert sum(line.is_current for line in lines) == 1
+
+    low = next(line for line in lines if line.base_rate == 0.5)
+    cur = next(line for line in lines if line.is_current)
+    first = low.points[0].price_krw / cur.points[0].price_krw
+    last = low.points[-1].price_krw / cur.points[-1].price_krw
+    assert last > first
+
+
+def test_rate_delta_zero_keeps_old_behaviour():
+    """rate_delta 를 안 주면 기존 예측과 한 푼도 달라지지 않아야 한다."""
+    f = MarketIndexForecaster().fit(history())
+    row = _one_row()
+    plain = forecast_prices(_RateFake(), row, f, months=6)
+    same = forecast_prices(_RateFake(), row, f, months=6, rate_delta=0.0)
+    assert [p.price_krw for p in plain] == [p.price_krw for p in same]

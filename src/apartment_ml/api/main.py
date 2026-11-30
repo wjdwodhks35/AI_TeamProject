@@ -43,6 +43,7 @@ from apartment_ml.api.schemas import (
     LocationsResponse,
     PricePredictionRequest,
     PricePredictionResponse,
+    RateLineOut,
     RegulationStateResponse,
     ScenarioDefaults,
 )
@@ -58,6 +59,7 @@ from apartment_ml.models.forecast import (
     ForecastError,
     MarketIndexForecaster,
     forecast_prices,
+    forecast_rate_lines,
 )
 from apartment_ml.scenarios.interest_rate import (
     CURVE_STEP,
@@ -510,6 +512,9 @@ def create_app(
         frame = build_feature_frame(features)
         try:
             points = forecast_prices(model, frame, forecaster, months=body.months)
+            lines = forecast_rate_lines(
+                model, frame, forecaster, months=body.months, current_rate=features.base_rate
+            )
         except (ForecastError, ValueError) as exc:
             raise _not_ready(str(exc)) from exc
 
@@ -525,6 +530,14 @@ def create_app(
         return ForecastResponse(
             base_month=str(forecaster.last_month),
             model_name=model.name,
+            rate_lines=[
+                RateLineOut(
+                    base_rate=line.base_rate,
+                    is_current=line.is_current,
+                    prices_krw=[round(p.price_krw) for p in line.points],
+                )
+                for line in lines
+            ],
             points=[
                 ForecastPointOut(
                     month=p.month,

@@ -56,6 +56,31 @@ MAX_HORIZON = 24
 # 만드는 것보다 낫고, 95%(1.96)로 넓히면 쓸모가 없을 만큼 벌어진다.
 BAND_Z = 1.2816
 
+# 금리가 시장의 '속도' 에 주는 영향. 기준금리 1%p 가 낮게 유지되면 월 상승률이
+# 이만큼 높아진다고 **가정한다** (단위: %p/월).
+#
+# 왜 측정값을 안 쓰는가
+# ---------------------
+# 시장지수 월 상승률을 금리로 설명하려고 재 봤지만 추정이 되지 않았다:
+#
+#     금리 수준으로 설명        R² 0.019,  p 0.337
+#     3개월 금리변화로 설명     R² 0.019,  p 0.337
+#     인하 뒤 +0.63%/월 vs 인상 뒤 -0.88%/월   p 0.565
+#
+# 68개월 중 금리 변경이 16회뿐이고 인하 국면은 사실상 한 번이라, 월별 변동(표준편차
+# 3~7%p)에 묻힌다. 그 상태로 회귀계수를 쓰면 '1%p 인하 -> 12개월 +31.5%' 가 나오는데
+# 95% 구간이 -26% ~ +127% 다. 노이즈에 직선을 맞추면 기울기가 작게 나오는 게 아니라
+# 아무 값이나 나온다.
+#
+# 그래서 추정값 대신 **보수적인 가정값**을 쓴다. 점추정(+2.31%/월)보다 한 자릿수
+# 작게 잡아, 12개월 누적 약 1.2% — 방향은 보이되 예측구간(±40% 수준)의 3% 에 불과해
+# 그림을 지배하지 못하는 크기다. 이 값은 모델이 추정한 것이 아니다.
+RATE_GROWTH_PER_PP = 0.1
+
+# 화면에 같이 그리는 금리 선. 학습이 본 범위(0.5~3.5%) 안에서만 고른다. 밖은 트리가
+# 구분하지 못해 경계값과 같은 답이 나오므로 거짓 선이 된다.
+SCENARIO_RATES = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5)
+
 
 class ForecastError(RuntimeError):
     """시장지수를 내다볼 수 없을 때."""
@@ -224,10 +249,16 @@ def forecast_prices(
     months: int = 12,
     *,
     day: int = 15,
+    rate_delta: float = 0.0,
 ) -> list[ForecastPoint]:
     """한 건의 거래 조건을 미래 ``months`` 개월에 대해 예측한다.
 
     ``features`` 는 1행이어야 한다. 계약일은 각 미래 달의 ``day`` 일로 바꿔 넣는다.
+
+    ``rate_delta`` 는 기준금리가 현재보다 몇 %p 다른 상태로 유지된다는 가정이다
+    (음수 = 인하). 0 이면 금리 효과가 전혀 들어가지 않아 기존 동작과 같다.
+    0 이 아니면 ``RATE_GROWTH_PER_PP`` 만큼 월 상승률을 가감한다 — 그 상수의
+    주석에 적었듯 **측정값이 아니라 가정값**이다.
     """
     if len(features) != 1:
         raise ValueError(f"거래 조건 1행만 받습니다 (받은 행 수 {len(features)}).")
@@ -249,12 +280,16 @@ def forecast_prices(
         raise ForecastError(str(exc)) from exc
 
     base_sd = float(getattr(model, "log_residual_sd_", 0.0))
+    # 금리가 낮게 유지될수록 월 상승률을 조금 높인다. 매달 복리로 쌓이므로 지평이
+    # 길수록 선이 벌어진다 — 금리가 '높이' 만이 아니라 '모양' 도 바꾸는 유일한 통로다.
+    monthly = 1.0 + (-rate_delta * RATE_GROWTH_PER_PP) / 100.0
+
     points: list[ForecastPoint] = []
     for horizon, (month, price) in enumerate(zip(target_months, prices, strict=True), start=1):
         # 두 오차는 성격이 다르다 (하나는 단면, 하나는 시간) 이므로 제곱합으로 더한다.
         sd = float(np.hypot(base_sd, forecaster.horizon_sd(horizon)))
         spread = float(np.exp(BAND_Z * sd))
-        value = float(max(price, 1.0))
+        value = float(max(price * monthly**horizon, 1.0))
         points.append(
             ForecastPoint(
                 month=str(month),
@@ -265,6 +300,55 @@ def forecast_prices(
             )
         )
     return points
+
+
+@dataclass(frozen=True)
+class RateLine:
+    """금리 하나를 유지했을 때의 12개월 경로. 구간은 현재 금리 선에만 붙인다."""
+
+    base_rate: float
+    is_current: bool
+    points: list[ForecastPoint]
+
+
+def forecast_rate_lines(
+    model: PriceRegressionModel,
+    features: pd.DataFrame,
+    forecaster: MarketIndexForecaster,
+    months: int = 12,
+    *,
+    current_rate: float | None = None,
+    rates: tuple[float, ...] = SCENARIO_RATES,
+) -> list[RateLine]:
+    """금리별 경로를 한 번에 만든다.
+
+    금리는 두 경로로 가격에 들어간다.
+
+    1. 높이 — 회귀가 ``base_rate`` 를 입력으로 받는다. 이 반응은 매끄럽지 않고
+       분기 하나가 만든 계단이라, 0.5~2.5% 선들은 거의 겹쳐 보인다.
+    2. 기울기 — ``RATE_GROWTH_PER_PP`` 가정으로 월 상승률을 가감한다. 측정값이
+       아니므로 작게 잡았다.
+
+    ``current_rate`` 를 기준으로 기울기 차이를 잰다. 없으면 입력의 ``base_rate``.
+    """
+    if current_rate is None:
+        value = features[S.BASE_RATE].iloc[0] if S.BASE_RATE in features.columns else None
+        current_rate = float(value) if pd.notna(value) else float(np.median(rates))
+
+    lines: list[RateLine] = []
+    for rate in rates:
+        frame = features.copy()
+        frame[S.BASE_RATE] = float(rate)
+        lines.append(
+            RateLine(
+                base_rate=float(rate),
+                is_current=bool(abs(rate - current_rate) < 1e-9),
+                points=forecast_prices(
+                    model, frame, forecaster, months, rate_delta=rate - current_rate
+                ),
+            )
+        )
+    return lines
 
 
 def _refresh_date_parts(frame: pd.DataFrame) -> pd.DataFrame:

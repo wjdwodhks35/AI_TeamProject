@@ -413,7 +413,8 @@ const CHART = {
   w: 640,
   h: 240,
   left: 56,
-  right: 16,
+  // 오른쪽에는 금리 선 라벨("0.5%")이 붙는다. 16 이면 글자가 잘린다.
+  right: 44,
   top: 16,
   bottom: 28,
   line: "#1f1f1f",
@@ -432,20 +433,25 @@ function ticks(min, max, count = 4) {
 }
 
 /**
- * 전망 밴드 차트. 선 하나 + 80% 구간 음영.
+ * 전망 밴드 차트. 현재 금리 선 + 80% 구간 음영 + 금리별 경로.
  *
  * 구간 음영은 흰 바탕 대비 1.61:1 로 낮다. 색만으로는 못 읽으므로 양 끝 값을 직접
  * 적고 아래에 표를 같이 둔다 (색에 의존하지 않는 경로).
+ *
+ * 금리 선은 가늘게 깔고 현재 금리만 굵게 둔다. 0.5~2.5% 선들은 서로 0.3% 안쪽이라
+ * 겹쳐 보이는데, 그게 사실이라 억지로 떼어놓지 않는다. 오른쪽 끝 라벨은 맨 위·맨
+ * 아래·현재만 적는다 — 7개를 다 적으면 글자가 겹쳐서 하나도 못 읽는다.
  */
-function bandChart(points) {
+function bandChart(points, rateLines = []) {
   const { w, h, left, right, top, bottom } = CHART;
   const innerW = w - left - right;
   const innerH = h - top - bottom;
 
   const lows = points.map((p) => p.low_krw);
   const highs = points.map((p) => p.high_krw);
-  const min = Math.min(...lows);
-  const max = Math.max(...highs);
+  const linePrices = rateLines.flatMap((l) => l.prices_krw);
+  const min = Math.min(...lows, ...linePrices);
+  const max = Math.max(...highs, ...linePrices);
   const pad = (max - min) * 0.08 || 1;
   const lo = min - pad;
   const hi = max + pad;
@@ -490,6 +496,35 @@ function bandChart(points) {
     })
     .join("");
 
+  // 금리별 경로. 현재 금리는 아래 굵은 선이 따로 그리므로 여기서는 뺀다.
+  const others = rateLines.filter((l) => !l.is_current);
+  const ratePaths = others
+    .map((l) => {
+      const d = l.prices_krw
+        .map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`)
+        .join("");
+      return (
+        `<path d="${d}" fill="none" stroke="${CHART.line}" stroke-width="1" opacity="0.35">` +
+        `<title>기준금리 ${l.base_rate.toFixed(1)}% 유지</title></path>`
+      );
+    })
+    .join("");
+
+  // 맨 위·맨 아래 선만 금리를 적는다. 가운데 선들은 서로 붙어 있어 적을 자리가 없다.
+  const byEnd = [...rateLines].sort(
+    (a, b) => b.prices_krw[b.prices_krw.length - 1] - a.prices_krw[a.prices_krw.length - 1],
+  );
+  const labelled = new Set([byEnd[0], byEnd[byEnd.length - 1]].filter(Boolean));
+  const rateLabels = [...labelled]
+    .map((l) => {
+      const v = l.prices_krw[l.prices_krw.length - 1];
+      return (
+        `<text x="${(w - right + 4).toFixed(1)}" y="${(y(v) + 4).toFixed(1)}" class="axis">` +
+        `${l.base_rate.toFixed(1)}%</text>`
+      );
+    })
+    .join("");
+
   const hover = points
     .map(
       (p, i) =>
@@ -505,8 +540,9 @@ function bandChart(points) {
     `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" ` +
     `aria-label="향후 ${points.length}개월 예상 거래가격과 80% 구간">` +
     `${gridLines}<path d="${area}" fill="${CHART.band}" opacity="0.55"/>` +
+    `${ratePaths}` +
     `<path d="${line}" fill="none" stroke="${CHART.line}" stroke-width="2"/>` +
-    `${endLabels}${monthLabel(0)}${monthLabel(points.length - 1)}${hover}</svg>`
+    `${rateLabels}${endLabels}${monthLabel(0)}${monthLabel(points.length - 1)}${hover}</svg>`
   );
 }
 
@@ -532,13 +568,21 @@ function renderForecast(container, data) {
     return;
   }
   const last = points[points.length - 1];
+  const lines = data.rate_lines ?? [];
+  const current = lines.find((l) => l.is_current);
   container.innerHTML = `<div class="box">
       <h3>향후 ${points.length}개월 예상 거래가격</h3>
       <p class="hint">
         ${escapeHtml(data.base_month)} 실거래 집계를 기준으로 합니다. 음영은 80% 구간이고
-        멀리 볼수록 넓어집니다.
+        멀리 볼수록 넓어집니다.${
+          lines.length
+            ? ` 가는 선은 기준금리를 0.5~3.5% 로 유지했을 때의 경로이고, 굵은 선이 ${
+                current ? `현재 금리 ${current.base_rate.toFixed(2)}%` : "현재 금리"
+              } 입니다.`
+            : ""
+        }
       </p>
-      ${bandChart(points)}
+      ${bandChart(points, lines)}
       ${rows([
         [`${escapeHtml(last.month)} 예상`, formatKrw(last.predicted_price_krw)],
         ["같은 달 80% 구간", `${formatKrw(last.low_krw)} ~ ${formatKrw(last.high_krw)}`],
