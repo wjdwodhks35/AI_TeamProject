@@ -108,20 +108,16 @@
             <p class="field-error" data-error-for="is_direct_deal"></p>
           </div>
 
-          <div class="field">
-            <label for="base_rate">기준금리 (%)</label>
-            <input type="number" id="base_rate" name="base_rate" min="-1" max="20" step="0.01" placeholder="3.5" />
-            <p class="hint">-1 ~ 20, 비워도 됨</p>
-            <p class="field-error" data-error-for="base_rate"></p>
-          </div>
         </div>
 
-        <h3>규제 (계약일 시점)</h3>
+        <h3>계약일 시점 (자동 입력)</h3>
         <p class="hint">
-          투기과열지구·조정대상지역·토지거래허가구역은 자치구와 계약일만 있으면 정해지는
-          값이라 서버가 지정 고시 이력에서 직접 찾아 넣습니다. 따로 입력하지 않습니다.
+          규제와 기준금리는 자치구와 계약일만 있으면 정해지는 값이라 서버가 직접 찾아
+          넣습니다. 따로 입력하지 않습니다.
         </p>
-        <p class="hint" id="regulation-state">자치구와 계약일을 고르면 여기에 표시됩니다.</p>
+        <p class="hint auto-value" id="regulation-state">자치구와 계약일을 고르면 여기에 표시됩니다.</p>
+        <p class="hint auto-value" id="base-rate-state">계약일을 고르면 여기에 표시됩니다.</p>
+        <p class="hint" id="market-note" hidden></p>
 
       </form>
 
@@ -163,18 +159,19 @@
 
       <section id="panel-scenario" class="panel" role="tabpanel" aria-labelledby="tab-scenario" hidden>
         <p class="hint">
-          금리만 바꾸고 나머지 조건은 고정해 예측가격을 비교합니다. 위에 입력한 기준금리 값은
-          무시됩니다.
+          금리만 바꾸고 나머지 조건은 고정해 예측가격을 비교합니다. 현재 금리에서 한
+          단계(0.25%p) 내린 경우를 미리 넣어 뒀습니다.
         </p>
+        <p class="hint" id="scenario-range"></p>
         <div class="field-grid">
           <div class="field">
             <label for="base_rate_before">변경 전 금리 (%) <span class="req">*</span></label>
-            <input type="number" id="base_rate_before" min="-1" max="20" step="0.01" placeholder="3.5" />
+            <input type="number" id="base_rate_before" min="-1" max="20" step="0.01" />
             <p class="field-error" data-error-for="base_rate_before"></p>
           </div>
           <div class="field">
             <label for="base_rate_after">변경 후 금리 (%) <span class="req">*</span></label>
-            <input type="number" id="base_rate_after" min="-1" max="20" step="0.01" placeholder="2.5" />
+            <input type="number" id="base_rate_after" min="-1" max="20" step="0.01" />
             <p class="field-error" data-error-for="base_rate_after"></p>
           </div>
         </div>

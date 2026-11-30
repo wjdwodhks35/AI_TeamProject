@@ -522,8 +522,8 @@ table.kv th {
   padding: 0.15rem 0.3rem;
 }
 
-/* 규제는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 둔다. */
-#regulation-state {
+/* 규제·기준금리는 입력이 아니라 서버가 정한 사실이다. 읽는 줄처럼 보이게 둔다. */
+.auto-value {
   color: var(--text);
   border-left: 2px solid var(--line);
   padding-left: 0.6rem;

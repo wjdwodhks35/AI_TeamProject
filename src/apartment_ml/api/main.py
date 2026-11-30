@@ -32,6 +32,7 @@ from apartment_ml.api.schemas import (
     AnomalyPredictionRequest,
     AnomalyPredictionResponse,
     ComplexItem,
+    DefaultsResponse,
     ErrorResponse,
     ForecastPointOut,
     ForecastRequest,
@@ -43,9 +44,11 @@ from apartment_ml.api.schemas import (
     PricePredictionRequest,
     PricePredictionResponse,
     RegulationStateResponse,
+    ScenarioDefaults,
 )
 from apartment_ml.config import get_cors_origins, get_settings
 from apartment_ml.data.preprocess import add_price_features
+from apartment_ml.data.rate_lookup import RateLookup, RateLookupError
 from apartment_ml.data.regulation_lookup import RegulationLookup, RegulationLookupError
 from apartment_ml.models.anomaly_rules import RuleLevel, rule_verdict
 from apartment_ml.models.base import AnomalyDetector, ModelNotReadyError, PricePredictor
@@ -57,6 +60,7 @@ from apartment_ml.models.forecast import (
     forecast_prices,
 )
 from apartment_ml.scenarios.interest_rate import (
+    CURVE_STEP,
     ScenarioNotSupportedError,
     build_feature_frame,
     compare_interest_rate_scenario,
@@ -124,6 +128,34 @@ def _load_regulation_lookup() -> RegulationLookup | None:
     except RegulationLookupError as exc:
         logger.warning("규제 이력 로드 실패: %s", exc)
         return None
+
+
+def _load_rate_lookup() -> RateLookup | None:
+    """기준금리 이력을 읽어 둔다. 없으면 금리 자동 입력만 빠진다."""
+    try:
+        return RateLookup.load()
+    except RateLookupError as exc:
+        logger.warning("기준금리 이력 로드 실패: %s", exc)
+        return None
+
+
+def _autofill(features: S.ApartmentFeatures, request: Request) -> S.ApartmentFeatures:
+    """계약일만 있으면 정해지는 값들을 채운다 (규제, 기준금리).
+
+    둘 다 사용자가 알아맞힐 값이 아니다. 특히 기준금리는 비워 두는 것보다 틀리게
+    넣는 쪽이 더 나쁘다 — 2023년 6월 계약을 보면서 오늘 금리를 적으면 학습 때
+    본 적 없는 조합이 들어간다. 요청에 명시된 값이 있으면 그대로 둔다.
+    """
+    return _apply_base_rate(_apply_regulation(features, request), request)
+
+
+def _apply_base_rate(features: S.ApartmentFeatures, request: Request) -> S.ApartmentFeatures:
+    """비어 있는 기준금리를 계약일 시점 값으로 채운다."""
+    lookup: RateLookup | None = request.app.state.rate_lookup
+    if lookup is None or features.base_rate is not None:
+        return features
+    rate = lookup.at(features.contract_date)
+    return features if rate is None else features.model_copy(update={"base_rate": rate})
 
 
 def _apply_regulation(features: S.ApartmentFeatures, request: Request) -> S.ApartmentFeatures:
@@ -203,6 +235,7 @@ def create_app(
             if complex_directory is None:
                 app.state.complex_directory = _load_complex_directory()
         app.state.regulation_lookup = _load_regulation_lookup()
+        app.state.rate_lookup = _load_rate_lookup()
         app.state.forecaster = (
             _build_forecaster(app.state.price_model) if app.state.price_model else None
         )
@@ -219,6 +252,7 @@ def create_app(
     app.state.complex_directory = complex_directory
     app.state.forecaster = None
     app.state.regulation_lookup = None
+    app.state.rate_lookup = None
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_cors_origins(),
@@ -327,6 +361,42 @@ def create_app(
             },
         )
 
+    @app.get("/defaults", response_model=DefaultsResponse, tags=["reference"])
+    def defaults(request: Request, on: date | None = None) -> DefaultsResponse:
+        """화면이 처음 열릴 때 채워 넣을 값들.
+
+        계약일은 오늘, 기준금리는 오늘 적용되는 값이다. 사용자가 직접 알아낼 이유가
+        없는 값들이라 서버가 내려준다. 화면에 숫자를 박아 두지 않는 이유는 데이터를
+        갱신하면 화면만 옛날 값으로 남기 때문이다.
+
+        ``on`` 을 주면 그 날짜 기준의 기준금리를 돌려준다. 사용자가 계약일을 바꿨을 때
+        '그때 금리는 얼마였는지' 를 보여주는 용도다. ``contract_date`` 는 언제나 오늘이다.
+        """
+        today = date.today()
+        rates: RateLookup | None = request.app.state.rate_lookup
+        rate = rates.at(on or today) if rates else None
+
+        # 금리 시나리오는 '지금에서 한 단계 내리면' 을 출발점으로 둔다. 한국은행이
+        # 금리를 움직이는 단위가 0.25%p 라서 곡선 간격(CURVE_STEP)과도 같다.
+        # 조회 날짜(on)와 무관하게 언제나 오늘 금리에서 출발한다.
+        now = rates.at(today) if rates else None
+        after = now - CURVE_STEP if now is not None else None
+
+        market = getattr(request.app.state.price_model, "market_", None)
+        last_month = getattr(market, "last_month_", None)
+
+        return DefaultsResponse(
+            contract_date=today.isoformat(),
+            base_rate=rate,
+            base_rate_from=rates.latest_from.isoformat() if rates and on is None else None,
+            base_rate_observed=list(rates.observed_range) if rates else [],
+            market_index_last_month=str(last_month) if last_month is not None else None,
+            scenario=ScenarioDefaults(
+                base_rate_before=now if now is not None else 3.0,
+                base_rate_after=after if after is not None else 2.75,
+            ),
+        )
+
     @app.get(
         "/regulation/{district}",
         response_model=RegulationStateResponse,
@@ -402,7 +472,7 @@ def create_app(
     )
     def predict_price(body: PricePredictionRequest, request: Request) -> PricePredictionResponse:
         model = _price_model(request)
-        frame = build_feature_frame(_apply_regulation(body, request))
+        frame = build_feature_frame(_autofill(body, request))
         predictions = model.predict(frame)
         if getattr(predictions, "shape", None) != (1,):
             raise RuntimeError("Price predictions must have shape (1,)")
@@ -436,9 +506,7 @@ def create_app(
         if forecaster is None:
             raise _not_ready("시세 예측기가 준비되지 않았습니다 (가격 모델을 다시 학습하세요).")
 
-        features = _apply_regulation(
-            S.ApartmentFeatures(**body.model_dump(exclude={"months"})), request
-        )
+        features = _autofill(S.ApartmentFeatures(**body.model_dump(exclude={"months"})), request)
         frame = build_feature_frame(features)
         try:
             points = forecast_prices(model, frame, forecaster, months=body.months)
@@ -484,7 +552,7 @@ def create_app(
             raise _not_ready(
                 "이상거래 분류 모델이 준비되지 않았습니다 (이상거래 정답 레이블 미확보)."
             )
-        features = _apply_regulation(
+        features = _autofill(
             S.ApartmentFeatures.model_validate(body.model_dump(exclude={"price_krw"})), request
         )
         frame = build_feature_frame(features)
@@ -545,7 +613,7 @@ def create_app(
         try:
             result = compare_interest_rate_scenario(
                 model,
-                _apply_regulation(body.features, request),
+                _autofill(body.features, request),
                 body.base_rate_before,
                 body.base_rate_after,
             )

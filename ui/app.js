@@ -5,6 +5,7 @@ import {
   SEOUL_DISTRICTS,
   getHealth,
   forecastPrice,
+  getDefaults,
   getLocations,
   getRegulation,
   predictAnomaly,
@@ -39,6 +40,9 @@ let complexHintBase = "";
 
 /** 지도 핸들. 동 목록을 받아온 뒤 지도에 어느 동을 고를 수 있는지 알려주려고 들고 있다. */
 let districtMap = null;
+
+/** 시세 기준이 되는 마지막 달 (YYYY-MM). 이 달 이후 계약일은 모두 이 시점 시세로 계산된다. */
+let marketLastMonth = null;
 
 /**
  * 배포된 회귀 모델의 test 구간 평균오차(MAE). 큰 숫자 하나만 띄우면 그 값이 정확한
@@ -130,9 +134,8 @@ function collectFeatures() {
   if (Number.isNaN(builtYear)) errors.built_year = "숫자로 입력하세요.";
   else if (builtYear !== undefined) features.built_year = builtYear;
 
-  const baseRate = numberOrUndefined($("base_rate"));
-  if (Number.isNaN(baseRate)) errors.base_rate = "숫자로 입력하세요.";
-  else if (baseRate !== undefined) features.base_rate = baseRate;
+  // 기준금리는 보내지 않는다. 규제와 같이 계약일만 있으면 정해지는 값이라
+  // 서버가 이력에서 채운다 (GET /defaults?on= 이 같은 값을 보여준다).
 
   const directDeal = $("is_direct_deal").value;
   if (directDeal !== "") features.is_direct_deal = directDeal === "1";
@@ -815,6 +818,54 @@ async function loadLocations(district) {
  * 한 가지 답이 나오는 값이라, 사용자가 고를 여지가 없다. 예측 요청에서도 서버가
  * 같은 이력으로 채우므로 여기 보이는 것과 모델이 받는 값이 같다.
  */
+/**
+ * 계약일 시점의 기준금리를 보여준다. 입력칸은 없다 — 서버가 예측 요청에서 같은
+ * 이력으로 채우므로, 여기 보이는 값과 모델이 받는 값이 같다.
+ */
+async function refreshBaseRate() {
+  const line = $("base-rate-state");
+  const on = $("contract_date").value;
+  if (!on) {
+    line.textContent = "계약일을 고르면 여기에 표시됩니다.";
+    return;
+  }
+
+  let info;
+  try {
+    info = await getDefaults(on);
+  } catch {
+    line.textContent = "기준금리를 확인하지 못했습니다.";
+    return;
+  }
+
+  line.textContent =
+    info.base_rate === null || info.base_rate === undefined
+      ? `${on} 기준금리: 이력에 없는 시기라 비워 둡니다.`
+      : `${on} 기준금리: ${info.base_rate.toFixed(2)}%`;
+
+  showMarketNote(on);
+}
+
+/**
+ * 시세 기준 달보다 뒤의 계약일은 전부 그 달의 시세 수준으로 계산된다.
+ * 오늘 날짜가 기본값이라 거의 항상 해당되는데, 말 안 하면 모델이 이번 달 시세를
+ * 아는 것처럼 보인다.
+ */
+function showMarketNote(on) {
+  const note = $("market-note");
+  if (!marketLastMonth || !on) {
+    note.hidden = true;
+    return;
+  }
+  const late = on.slice(0, 7) > marketLastMonth;
+  note.hidden = !late;
+  if (late) {
+    note.textContent =
+      `실거래 집계는 ${marketLastMonth} 까지입니다. 그 이후 계약일은 모두 ` +
+      `${marketLastMonth} 시세 수준으로 계산됩니다.`;
+  }
+}
+
 async function refreshRegulation() {
   const line = $("regulation-state");
   const district = $("district").value;
@@ -863,10 +914,52 @@ function setupLocations() {
   $("complex_search").addEventListener("input", () => fillComplexes($("dong").value));
 }
 
-function setupRegulation() {
+function setupAutoValues() {
   $("district").addEventListener("change", refreshRegulation);
-  $("contract_date").addEventListener("change", refreshRegulation);
+  $("contract_date").addEventListener("change", () => {
+    refreshRegulation();
+    refreshBaseRate();
+  });
+}
+
+/**
+ * 서버가 아는 값으로 입력칸을 미리 채운다. 사용자가 알아낼 이유가 없는 값들이다.
+ * 실패해도 화면은 그대로 쓸 수 있어야 하므로 조용히 넘어간다.
+ */
+async function applyDefaults() {
+  let info;
+  try {
+    info = await getDefaults();
+  } catch {
+    return; // 서버가 꺼져 있어도 폼은 쓸 수 있어야 한다
+  }
+
+  marketLastMonth = info.market_index_last_month ?? null;
+
+  // 비어 있을 때만 채운다. 사용자가 이미 입력했으면 건드리지 않는다.
+  const date = $("contract_date");
+  if (!date.value) date.value = info.contract_date;
+
+  const before = $("base_rate_before");
+  const after = $("base_rate_after");
+  if (!before.value) before.value = info.scenario.base_rate_before;
+  if (!after.value) after.value = info.scenario.base_rate_after;
+
+  // 학습이 본 범위 밖은 모델이 구분하지 못한다. 입력칸 옆에 적어 둔다.
+  const [lo, hi] = info.base_rate_observed ?? [];
+  if (lo !== undefined) {
+    for (const el of [before, after]) {
+      el.min = lo;
+      el.max = hi;
+      el.title = `학습이 본 범위 ${lo}~${hi}%. 밖은 모델이 구분하지 못합니다.`;
+    }
+    $("scenario-range").textContent =
+      `학습 데이터의 기준금리는 ${lo}~${hi}% 입니다. 이 범위 밖은 모델이 경계값과 ` +
+      `같은 답을 냅니다.`;
+  }
+
   refreshRegulation();
+  refreshBaseRate();
 }
 
 function setupTabs() {
@@ -911,7 +1004,7 @@ function setupRunButtons() {
 
 setupDistricts();
 setupLocations();
-setupRegulation();
+setupAutoValues();
 districtMap = setupDistrictMap($("district-map"), $("district"), $("dong"));
 setupTabs();
 setupPriceHint();
@@ -919,3 +1012,4 @@ setupMockToggle();
 setupRunButtons();
 $("health-refresh").addEventListener("click", refreshHealth);
 refreshHealth();
+applyDefaults();

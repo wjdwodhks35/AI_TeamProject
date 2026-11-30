@@ -82,6 +82,36 @@ class RegulationStateResponse(BaseModel):
     )
 
 
+class ScenarioDefaults(BaseModel):
+    """금리 시나리오 탭의 출발점. 현재 금리에서 한 단계(0.25%p) 내린 비교다."""
+
+    base_rate_before: float
+    base_rate_after: float
+
+
+class DefaultsResponse(BaseModel):
+    """화면이 처음 열릴 때 채워 넣을 값들.
+
+    전부 서버가 아는 사실이거나 데이터에서 나온 값이다. 화면에 숫자를 박아 두면
+    데이터가 갱신돼도 화면만 옛날 값으로 남는다.
+    """
+
+    contract_date: str = Field(..., description="오늘 (서버 기준). 계약일 기본값")
+    base_rate: float | None = Field(None, description="오늘 적용되는 기준금리")
+    base_rate_from: str | None = Field(None, description="그 금리의 시행일 YYYY-MM-DD")
+    base_rate_observed: list[float] = Field(
+        default_factory=list, description="학습이 본 금리의 [최소, 최대]. 밖은 구분하지 못한다"
+    )
+    market_index_last_month: str | None = Field(
+        None,
+        description=(
+            "시세 기준이 되는 마지막 달 YYYY-MM. 이 달 이후 계약일은 모두 이 시점의 "
+            "시세 수준으로 계산된다"
+        ),
+    )
+    scenario: ScenarioDefaults
+
+
 class PricePredictionResponse(BaseModel):
     predicted_price_krw: int = Field(..., description="예상 거래가격(원)")
     model_name: str

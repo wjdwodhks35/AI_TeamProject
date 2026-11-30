@@ -103,6 +103,18 @@ export function getLocations(district) {
 }
 
 /**
+ * GET /defaults — 화면이 처음 열릴 때 채워 넣을 값들.
+ *
+ * 계약일(오늘), 그 시점 기준금리, 금리 시나리오 출발점, 시세 기준 달을 내려준다.
+ * 화면에 숫자를 박아 두면 데이터를 갱신해도 화면만 옛날 값으로 남는다.
+ * `on` 을 주면 그 날짜 기준 금리를 돌려준다 (계약일을 바꿨을 때 쓴다).
+ */
+export function getDefaults(on) {
+  const query = on ? `?on=${encodeURIComponent(on)}` : "";
+  return request(`/defaults${query}`);
+}
+
+/**
  * GET /regulation/{자치구}?on=YYYY-MM-DD — 그 날 그 자치구에 걸려 있던 규제.
  *
  * 투기과열지구·조정대상지역·토지거래허가구역은 고시로 정해진 사실이라 사용자가
