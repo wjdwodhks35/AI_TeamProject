@@ -40,8 +40,13 @@ import pandas as pd
 from apartment_ml import schemas as S
 from apartment_ml.config import get_settings
 from apartment_ml.evaluation.metrics import regression_metrics
-from apartment_ml.evaluation.split import TimeSplit, time_based_split
+from apartment_ml.evaluation.split import (
+    TimeSplit,
+    expanding_window_splits,
+    time_based_split,
+)
 from apartment_ml.models.complex_directory import ComplexDirectory
+from apartment_ml.models.forecast import BAND_Z
 from apartment_ml.models.market_index import MarketIndex
 from apartment_ml.models.regression import REGRESSOR_FACTORIES, PriceRegressionModel
 
@@ -192,9 +197,15 @@ def main() -> None:
         market_index=market,
         random_state=args.seed,
     ).fit(pd.concat([split.train, split.valid]))
-    deployed.set_log_bias_factor(
-        factor, residual_sd=model.log_residual_sd_, source=_date_range(split.valid)
+    # 구간용 산포는 배포본과 같은 조건에서 재야 한다 (oof_residual_sd 주석 참고).
+    residual_sd = oof_residual_sd(
+        name,
+        pd.concat([split.train, split.valid]),
+        location=location,
+        market=market,
+        seed=args.seed,
     )
+    deployed.set_log_bias_factor(factor, residual_sd=residual_sd, source=_date_range(split.valid))
     pred_test = deployed.predict(split.test)
     print_row(
         f"{name} + 보정 + train+valid 학습",
@@ -216,6 +227,65 @@ def main() -> None:
     directory = ComplexDirectory.build(pd.concat([split.train, split.valid]))
     directory_out = args.directory_out or settings.complex_directory_path
     print(f"단지 목록: {len(directory):,}개 단지 -> {directory.save(directory_out)}")
+
+
+def oof_residual_sd(
+    name: str,
+    frame: pd.DataFrame,
+    *,
+    location: tuple[str, ...],
+    market: MarketIndex | None,
+    seed: int,
+    n_splits: int = 4,
+) -> float:
+    """예측구간에 쓸 로그 잔차 산포를 out-of-fold 로 잰다.
+
+    왜 valid 에서 재면 안 되는가
+    ---------------------------
+    valid 잔차는 **train 만으로 학습한 모델**의 것이다. 배포본은 train+valid 로 다시
+    학습해서 더 정확하므로, 그 값을 그대로 쓰면 구간이 실제보다 넓어진다. 실제로
+    test 커버리지가 목표 80% 가 아니라 88.3% 였다 (sd 0.1426 vs test 실측 0.1233).
+
+    test 로 재는 것은 반칙이므로, train+valid 안에서 시간순 교차검증을 돌려 각 fold 의
+    **학습에 쓰이지 않은 구간** 잔차를 모은다.
+
+    fold 마다 학습량이 다르므로(1/5 ~ 4/5) 마지막 fold 만 쓴다. 학습 데이터 크기와
+    시점이 배포본에 가장 가깝다. 앞 fold 들은 참고용으로 찍기만 한다.
+
+    표준편차를 그대로 쓰지 않는다
+    ----------------------------
+    구간은 ``sd * 1.2816`` (정규분포의 80% 지점) 으로 그려지는데, 로그 잔차는 정규분포가
+    아니다. 가운데가 뾰족하고 꼬리가 두꺼워서 같은 표준편차라도 실제 80% 범위는 더 좁다.
+    sd 를 정확히 맞춰도 구간이 10% 쯤 넓게 나온다.
+
+    그래서 **관측된 10~90 분위를 그대로 재고**, 그것을 되돌려 주는 '실효 sd' 를 돌려준다.
+    이렇게 하면 구간 계산식(제곱합으로 시점 오차와 합치는 부분)은 그대로 두면서 모델
+    오차 부분만 실측에 맞출 수 있다.
+    """
+    frame = frame.sort_values(S.CONTRACT_DATE, kind="stable").reset_index(drop=True)
+    last_sd = 0.0
+    print("\n예측구간 보정 (out-of-fold 로그 잔차)")
+    for k, (train_idx, valid_idx) in enumerate(expanding_window_splits(frame, n_splits), 1):
+        fold = PriceRegressionModel(
+            name,
+            location_features=location,
+            relative_to_market=market is not None,
+            market_index=market,
+            random_state=seed,
+        ).fit(frame.iloc[train_idx])
+        holdout = frame.iloc[valid_idx]
+        pred = np.clip(fold.predict(holdout), 1.0, None)
+        true = holdout[S.REGRESSION_TARGET].to_numpy("float64")
+        residual = np.log(true) - np.log(pred)
+        q10, q90 = np.quantile(residual, [0.1, 0.9])
+        effective = float((q90 - q10) / (2 * BAND_Z))
+        print(
+            f"  fold {k}: 학습 {len(train_idx):7,}건 / 검증 {len(valid_idx):6,}건  "
+            f"sd {np.std(residual):.4f}  10~90분위 ±{(q90 - q10) / 2:.4f}  실효sd {effective:.4f}"
+        )
+        last_sd = effective
+    print(f"  -> 마지막 fold 채택: 실효 sd {last_sd:.4f}")
+    return last_sd
 
 
 def _date_range(part: pd.DataFrame) -> list[str]:
