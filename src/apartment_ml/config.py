@@ -53,6 +53,7 @@ class Settings:
     price_model_path: Path
     anomaly_model_path: Path
     complex_directory_path: Path = PROJECT_ROOT / "models" / "complex_directory.json"
+    complex_level_path: Path = PROJECT_ROOT / "models" / "complex_level.json"
     classification_training_enabled: bool = False
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -96,6 +97,9 @@ def load_settings(config_path: str | os.PathLike[str] | None = None) -> Settings
             ),
             complex_directory_path=_resolve(
                 models.get("complex_directory_path", "models/complex_directory.json")
+            ),
+            complex_level_path=_resolve(
+                models.get("complex_level_path", "models/complex_level.json")
             ),
             classification_training_enabled=bool(
                 raw.get("classification", {}).get("training_enabled", False)

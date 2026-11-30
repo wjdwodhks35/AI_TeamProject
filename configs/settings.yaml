@@ -33,6 +33,8 @@ models:
   anomaly_model_path: models/anomaly_model.joblib
   # 자치구 -> 동 -> 단지 목록. GET /locations/{자치구} 가 이 파일을 내려줍니다.
   complex_directory_path: models/complex_directory.json
+  # 단지·평형의 직전 수준. 회귀가 이 값을 입력으로 받습니다 (MAE 1.36 -> 0.99억).
+  complex_level_path: models/complex_level.json
 
 classification:
   # 레이블 기준을 확정해서 켰습니다. 기준은 label_anomalies(direction="below"):

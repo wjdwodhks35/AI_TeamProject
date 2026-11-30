@@ -54,6 +54,7 @@ from apartment_ml.data.regulation_lookup import RegulationLookup, RegulationLook
 from apartment_ml.models.anomaly_rules import RuleLevel, rule_verdict
 from apartment_ml.models.base import AnomalyDetector, ModelNotReadyError, PricePredictor
 from apartment_ml.models.complex_directory import ComplexDirectory, ComplexDirectoryError
+from apartment_ml.models.complex_level import ComplexLevel, ComplexLevelError
 from apartment_ml.models.forecast import (
     BAND_Z,
     ForecastError,
@@ -80,7 +81,7 @@ NOT_READY_RESPONSES = {
 
 NO_COMPLEX_WARNING = (
     "단지(complex_id)를 지정하지 않아 자치구 수준으로 추정했습니다. "
-    "측정 기준 평균오차가 1.41억 -> 4.18억으로 늘어납니다. "
+    "측정 기준 평균오차가 1.13억 -> 3.83억으로 늘어납니다. "
     "GET /locations/{자치구} 에서 단지를 골라 complex_id 를 함께 보내면 정확해집니다."
 )
 
@@ -191,6 +192,30 @@ def _apply_regulation(features: S.ApartmentFeatures, request: Request) -> S.Apar
     return features.model_copy(update={"regulation": filled})
 
 
+def _feature_frame(features: S.ApartmentFeatures, request: Request) -> pd.DataFrame:
+    """예측용 1행 프레임. 단지·평형의 직전 수준까지 채운다.
+
+    그 단지 그 평형이 최근에 얼마였는지는 모델의 가장 강한 입력이다 (MAE 1.36 -> 0.99억).
+    조회표가 없거나 못 찾은 단지는 비워 두고, 모델이 결측으로 받는다.
+    """
+    frame = build_feature_frame(features)
+    level: ComplexLevel | None = getattr(request.app.state, "complex_level", None)
+    return frame if level is None else level.attach_for_serving(frame)
+
+
+def _load_complex_level() -> ComplexLevel | None:
+    """단지·평형 수준 조회표. 없으면 그 입력만 비게 되고 예측은 그대로 동작한다."""
+    # 설정에 항목이 없을 수도 있다 (옛 설정 파일, 테스트 스텁). 그 경우도 그냥 건너뛴다.
+    path = getattr(get_settings(), "complex_level_path", None)
+    if path is None:
+        return None
+    try:
+        return ComplexLevel.load(path)
+    except ComplexLevelError as exc:
+        logger.warning("단지 수준 표 로드 실패: %s", exc)
+        return None
+
+
 def _load_complex_directory() -> ComplexDirectory | None:
     """단지 목록을 읽는다. 없으면 /locations 만 503 이 되고 예측은 그대로 동작한다."""
     try:
@@ -238,6 +263,7 @@ def create_app(
                 app.state.complex_directory = _load_complex_directory()
         app.state.regulation_lookup = _load_regulation_lookup()
         app.state.rate_lookup = _load_rate_lookup()
+        app.state.complex_level = _load_complex_level()
         app.state.forecaster = (
             _build_forecaster(app.state.price_model) if app.state.price_model else None
         )
@@ -255,6 +281,7 @@ def create_app(
     app.state.forecaster = None
     app.state.regulation_lookup = None
     app.state.rate_lookup = None
+    app.state.complex_level = None
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_cors_origins(),
@@ -474,7 +501,7 @@ def create_app(
     )
     def predict_price(body: PricePredictionRequest, request: Request) -> PricePredictionResponse:
         model = _price_model(request)
-        frame = build_feature_frame(_autofill(body, request))
+        frame = _feature_frame(_autofill(body, request), request)
         predictions = model.predict(frame)
         if getattr(predictions, "shape", None) != (1,):
             raise RuntimeError("Price predictions must have shape (1,)")
@@ -509,7 +536,7 @@ def create_app(
             raise _not_ready("시세 예측기가 준비되지 않았습니다 (가격 모델을 다시 학습하세요).")
 
         features = _autofill(S.ApartmentFeatures(**body.model_dump(exclude={"months"})), request)
-        frame = build_feature_frame(features)
+        frame = _feature_frame(features, request)
         try:
             points = forecast_prices(model, frame, forecaster, months=body.months)
             lines = forecast_rate_lines(
@@ -570,7 +597,7 @@ def create_app(
         features = _autofill(
             S.ApartmentFeatures.model_validate(body.model_dump(exclude={"price_krw"})), request
         )
-        frame = build_feature_frame(features)
+        frame = _feature_frame(features, request)
         frame[S.PRICE_KRW] = pd.array([body.price_krw], dtype="Int64")
         frame = add_price_features(frame)
         probabilities = model.predict_proba(frame)
@@ -587,7 +614,7 @@ def create_app(
         reference = gap = None
         price_model = request.app.state.price_model
         if price_model is not None and price_model.is_fitted:
-            reference = round(float(price_model.predict(build_feature_frame(features))[0]))
+            reference = round(float(price_model.predict(_feature_frame(features, request))[0]))
             if reference > 0:
                 gap = (body.price_krw - reference) / reference * 100.0
         else:

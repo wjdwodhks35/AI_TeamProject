@@ -240,7 +240,13 @@ def ensure_optional_columns(df: pd.DataFrame) -> pd.DataFrame:
     ):
         if col not in out.columns:
             out[col] = pd.Series(pd.NA, index=out.index, dtype="Int64")
-    for col in (*S.RATE_COLUMNS, *S.RATE_CHANGE_COLUMNS, *S.REGULATION_SCORE_COLUMNS):
+    for col in (
+        *S.RATE_COLUMNS,
+        *S.RATE_CHANGE_COLUMNS,
+        *S.REGULATION_SCORE_COLUMNS,
+        # 단지·평형 수준은 조회표가 있어야 채워진다. 없으면 결측으로 둔다.
+        *S.COMPLEX_LEVEL_COLUMNS,
+    ):
         if col not in out.columns:
             out[col] = np.nan
     # 동·단지는 회귀의 위치 인코딩 입력이다. API 단건 입력에는 없을 수 있으므로 null 로 채운다.

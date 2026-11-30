@@ -15,7 +15,7 @@ from apartment_ml.schemas import (
 
 EXAMPLE_FEATURES = {
     "district": "강남구",
-    # 동·단지는 선택 입력이지만 넣어야 정확도가 제대로 나온다 (없으면 MAE 1.41억 -> 4.18억).
+    # 동·단지는 선택 입력이지만 넣어야 정확도가 제대로 나온다 (없으면 MAE 1.13억 -> 3.83억).
     # 고를 수 있는 값은 GET /locations/강남구 가 내려준다.
     "dong": "대치동",
     "complex_id": "11680-2234",

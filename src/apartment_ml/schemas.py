@@ -164,6 +164,26 @@ PEER_TIER = "peer_tier"  # 1 단지+평형 / 2 단지 / 3 법정동+평형 / 4 �
 PRICE_RATIO = "price_ratio"  # price_krw / peer_median_price_krw
 
 # ---------------------------------------------------------------------------
+# 단지·평형의 직전 수준 (회귀 입력)
+# ---------------------------------------------------------------------------
+# 모델은 자치구 시세(시장지수)는 받지만 "이 단지 이 평형이 그 동네에서 어느 위치인가"
+# 는 단지 식별자 하나로만 알았다. 측정해 보니 같은 단지·평형·달의 실거래는 ±5% 안에
+# 모여 있는데 모델은 그 묶음 평균을 ±12% 씩 빗나갔다 (docs/MODEL_PLAN.md §5).
+#
+# 그래서 그 단지·평형이 **직전 달에 실제로 얼마였는지**를 입력으로 준다. 값은 타깃과
+# 같은 척도, 즉 **시장지수 대비 상대 로그 평당가**로 둔다. 절대가격으로 넣으면 시점이
+# 지날수록 수준이 어긋나지만, 상대값은 시점에 무관해서 서빙할 때 몇 달 묵은 값이어도
+# 그대로 쓸 수 있다.
+#
+# 같은 달 거래는 보지 않는다. 계약 시점에는 그 달 신고가 아직 끝나지 않았다.
+
+PREV_LEVEL = "prev_level"  # 직전 달의 지수 대비 상대 로그 평당가
+PREV_LEVEL3 = "prev_level3"  # 직전 3개 달 평균 (한 달치는 거래 수가 적어 흔들린다)
+PREV_LEVEL_GAP = "prev_level_gap"  # 그 달로부터 몇 달 지났는지
+
+COMPLEX_LEVEL_COLUMNS: tuple[str, ...] = (PREV_LEVEL, PREV_LEVEL3, PREV_LEVEL_GAP)
+
+# ---------------------------------------------------------------------------
 # 금리 변화량
 # ---------------------------------------------------------------------------
 # 금리는 '수준' 으로 넣으면 안 된다. 금리가 오르는 시기는 경기가 좋은 시기이기도 해서
@@ -375,6 +395,7 @@ REGRESSION_NUMERIC_FEATURES: tuple[str, ...] = (
     # 각 플래그의 부호를 데이터에서 학습하기엔 표본이 적다. 방향을 미리 넣어 주는 값이다.
     *REGULATION_SCORE_COLUMNS,
     *DEAL_FEATURE_COLUMNS,
+    *COMPLEX_LEVEL_COLUMNS,
 )
 REGRESSION_CATEGORICAL_FEATURES: tuple[str, ...] = (DISTRICT,)
 # 위치 변수 — **회귀 전용**. 범주로 넣지 않고 '그 위치의 과거 로그 평당가'로 요약해
@@ -515,7 +536,7 @@ class ApartmentFeatures(BaseModel):
     )
     regulation: RegulationInfo | None = None
     # 동·단지는 회귀의 위치 인코딩 입력이다. 없으면 자치구 수준 추정으로 떨어지는데,
-    # 같은 모델로 test 를 재면 MAE 1.41억 -> 4.18억, R2 0.935 -> 0.499 로 기준선(0.603)
+    # 같은 모델로 test 를 재면 MAE 1.13억 -> 3.83억, R2 0.944 -> 0.558 로 기준선(0.603)
     # 보다도 낮아진다. 그래서 선택 입력이지만 **되도록 받아야 하는** 값이다.
     # `complex_id` 는 국토부 단지 일련번호(aptSeq)이고, 고를 수 있는 목록은
     # GET /locations/{자치구} 가 내려준다 (models/complex_directory.py).
@@ -569,8 +590,8 @@ class ApartmentFeatures(BaseModel):
             FLOOR: self.floor,
             BUILT_YEAR: self.built_year,
             BASE_RATE: self.base_rate,
-            # 단지가 없으면 동도 쓰지 않는다. 측정값: 동·단지 모두 없음 MAE 4.18억,
-            # 동만 있고 단지 없음 4.85억 — 학습 때 본 적 없는 조합이라 오히려 더 나쁘다.
+            # 단지가 없으면 동도 쓰지 않는다. 측정값: 동·단지 모두 없음 MAE 3.83억,
+            # 동만 있고 단지 없음 4.56억 — 학습 때 본 적 없는 조합이라 오히려 더 나쁘다.
             DONG: dong if complex_id else None,
             COMPLEX_ID: complex_id,
             IS_DIRECT_DEAL: None if self.is_direct_deal is None else int(self.is_direct_deal),

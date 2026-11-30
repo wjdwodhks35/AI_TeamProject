@@ -46,6 +46,7 @@ from apartment_ml.evaluation.split import (
     time_based_split,
 )
 from apartment_ml.models.complex_directory import ComplexDirectory
+from apartment_ml.models.complex_level import ComplexLevel
 from apartment_ml.models.forecast import BAND_Z
 from apartment_ml.models.market_index import MarketIndex
 from apartment_ml.models.regression import REGRESSOR_FACTORIES, PriceRegressionModel
@@ -162,6 +163,19 @@ def main() -> None:
     market = None if args.no_market else MarketIndex().fit(history)
     location = () if args.no_location else S.REGRESSION_LOCATION_FEATURES
 
+    # 단지·평형의 직전 달 수준을 입력에 붙인다. 참조는 항상 직전 달 이전이므로 그 행의
+    # 가격이 자기 입력으로 돌아오지 않는다 (models/complex_level.py).
+    level: ComplexLevel | None = None
+    if market is not None:
+        level = ComplexLevel.build(history, market)
+        split = TimeSplit(
+            train=level.attach(split.train),
+            valid=level.attach(split.valid),
+            test=level.attach(split.test),
+        )
+        filled = split.train[S.PREV_LEVEL].notna().mean()
+        print(f"\n단지·평형 수준: {level.n_groups:,}개 묶음, train 채움률 {filled:.1%}")
+
     best: tuple[float, str, PriceRegressionModel] | None = None
     for name in args.models:
         started = time.time()
@@ -227,6 +241,11 @@ def main() -> None:
     directory = ComplexDirectory.build(pd.concat([split.train, split.valid]))
     directory_out = args.directory_out or settings.complex_directory_path
     print(f"단지 목록: {len(directory):,}개 단지 -> {directory.save(directory_out)}")
+
+    # 서빙용 수준 조회표. API 가 단건 예측에서 이 값을 채운다.
+    if level is not None:
+        path = level.save(settings.complex_level_path)
+        print(f"단지·평형 수준: {level.n_groups:,}개 묶음 -> {path}")
 
 
 def oof_residual_sd(

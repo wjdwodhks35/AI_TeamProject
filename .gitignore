@@ -45,6 +45,7 @@ models/*
 !models/complex_directory.json
 !models/anomaly_model.joblib
 !models/anomaly_model_metrics.json
+!models/complex_level.json
 
 # Notebooks checkpoints
 .ipynb_checkpoints/
