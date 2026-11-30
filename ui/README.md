@@ -27,10 +27,18 @@ localhost 에만 바인딩하므로 같은 네트워크의 다른 PC 에서는 �
 ## 실행 2: 리눅스 서버 배포
 
 ```bash
+git clone -b dev https://github.com/wjdwodhks35/ai_teamproject.git
+cd ai_teamproject
 ./deploy.sh
 ```
 
 같은 구성을 외부 접속까지 열어서 띄웁니다 (`HOST=127.0.0.1` 로 막을 수 있습니다).
+두 번째 실행부터는 `SKIP_INSTALL=1 ./deploy.sh` 가 빠릅니다.
+
+학습된 모델이 저장소에 들어 있어서 **원본 데이터 없이** 바로 뜹니다. 필요한 것은
+Python 3.11 이상과 `python3-venv` 뿐입니다. 가상환경이 약 315MB 를 씁니다.
+
+`허가 거부` 가 나면 `chmod +x deploy.sh` 한 번 해 주세요 (`sudo` 는 쓰지 마세요).
 
 ## 실행 3: 정적 서버만 따로 (프론트만 고칠 때)
 
