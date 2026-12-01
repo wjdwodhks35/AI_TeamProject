@@ -278,8 +278,9 @@ button.ghost {
 }
 
 .gu text {
-  /* 확대하면 글자도 같이 커지므로 배율만큼 되돌린다 (map.js 가 --map-scale 을 준다). */
-  font-size: calc(13px * var(--map-scale, 1));
+  /* 확대하면 글자도 같이 커지므로 배율만큼 되돌린다 (map.js 가 --map-scale 을 준다).
+   * --label-scale 은 자리가 모자랄 때 placeLabels 가 한 칸씩 줄이는 배율이다. */
+  font-size: calc(13px * var(--map-scale, 1) * var(--label-scale, 1));
   font-weight: 500;
   letter-spacing: -0.01em;
   text-anchor: middle;
@@ -349,8 +350,9 @@ button.ghost {
 }
 
 .dong text {
-  /* 구 라벨보다 작게. 확대 배율만큼 되돌려 글자 크기를 유지한다. */
-  font-size: calc(10.5px * var(--map-scale, 1));
+  /* 구 라벨보다 작게. 확대 배율만큼 되돌려 글자 크기를 유지한다.
+   * --label-scale 은 자리가 모자랄 때 placeLabels 가 한 칸씩 줄이는 배율이다. */
+  font-size: calc(10.5px * var(--map-scale, 1) * var(--label-scale, 1));
   letter-spacing: -0.01em;
   text-anchor: middle;
   dominant-baseline: middle;

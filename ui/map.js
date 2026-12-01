@@ -216,6 +216,43 @@ export function setupDistrictMap(container, select, dongSelect) {
    *
    * 확대 상태면 동 이름, 전체 보기면 구 이름을 배치한다. 둘이 같이 뜨는 일은 없다.
    */
+  // 이름을 한 줄로 쓸 수 없을 때 나눌 자리. "한강로3가" -> ["한강로", "3가"].
+  // 서울 법정동에서 긴 이름은 대부분 숫자+가 로 끝나고, 거기가 자연스러운 경계다.
+  // 그 꼴이 아니면 나누지 않는다 — "이태원동" 을 "이태"/"원동" 으로 쪼개면 읽히지 않는다.
+  const SPLIT = /^(.+?)(\d+가)$/;
+
+  function setLabel(text, name, scale, twoLine) {
+    text.style.setProperty("--label-scale", String(scale));
+    const parts = twoLine ? SPLIT.exec(name) : null;
+    if (!parts) {
+      text.textContent = name;
+      return Boolean(!twoLine);
+    }
+    const x = text.getAttribute("x");
+    text.textContent = "";
+    [parts[1], parts[2]].forEach((line, i) => {
+      const span = document.createElementNS(SVG_NS, "tspan");
+      span.setAttribute("x", x);
+      span.setAttribute("dy", i === 0 ? "-0.55em" : "1.1em");
+      span.textContent = line;
+      text.append(span);
+    });
+    return true;
+  }
+
+  /**
+   * 이름을 놓을 수 있는 것만 놓는다.
+   *
+   * 조건 셋을 다 만족해야 한다 — 글자가 그 도형 **안**에 들어가고, 화면 **안**에
+   * 들어가고, 다른 이름과 겹치지 않는다. 하나라도 어기면 숨긴다. 반쯤 잘리거나
+   * 옆 구로 삐져나간 이름은 없느니만 못하다.
+   *
+   * 다만 한 번 재보고 바로 포기하지는 않는다. 작은 동이 많아서 그렇게 하면 이름이
+   * 거의 안 남는다. 조금 줄여 보고, 숫자+가 로 끝나는 이름은 두 줄로 나눠 보고,
+   * 그래도 안 되면 그때 숨긴다.
+   *
+   * 확대 상태면 동 이름, 전체 보기면 구 이름을 배치한다. 둘이 같이 뜨는 일은 없다.
+   */
   function placeLabels() {
     const source = zoom.gu ? [...dongLayer.children] : [...svg.querySelectorAll(".gu")];
     const groups = source
@@ -228,6 +265,16 @@ export function setupDistrictMap(container, select, dongSelect) {
 
     const overlaps = (a, b) =>
       a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+    // 글자 상자는 실제 잉크보다 크다 — 위아래로 글자가 닿지 않는 여백(어센더·디센더)
+    // 까지 들어 있다. 그 여백까지 도형 안에 넣으라고 하면 멀쩡히 들어갈 이름이 탈락한다.
+    // 높이는 4분의 3, 너비는 조금만 줄여서 눈에 보이는 크기로 잰다.
+    const ink = (box) => ({
+      x: box.x + box.width * 0.02,
+      y: box.y + box.height * 0.125,
+      width: box.width * 0.96,
+      height: box.height * 0.75,
+    });
 
     // 글자 상자의 네 귀퉁이가 전부 그 동 **도형 안**에 있는지 본다. 상자끼리만
     // 비교하면 L 자나 길쭉한 동에서 글자가 경계 밖으로 나간다.
@@ -256,14 +303,37 @@ export function setupDistrictMap(container, select, dongSelect) {
       label.y >= view.y &&
       label.y + label.height <= view.y + view.height;
 
+    // 큰 것부터 원래 크기로 시도하고, 작은 것일수록 줄이거나 나눠 가며 자리를 찾는다.
+    const ATTEMPTS = [
+      [1, false],
+      [1, true],
+      [0.85, false],
+      [0.85, true],
+      [0.72, false],
+      [0.72, true],
+    ];
+
     const placed = [];
     for (const { path, text } of groups) {
+      const name = text.dataset.name ?? text.textContent;
+      text.dataset.name = name;
       text.style.display = ""; // 다시 잴 수 있게 먼저 되돌린다
-      const label = text.getBBox();
-      const ok =
-        insideView(label) && fitsInShape(path, label) && !placed.some((p) => overlaps(label, p));
-      if (ok) placed.push(label);
-      else text.style.display = "none";
+
+      let fitted = null;
+      for (const [scale, twoLine] of ATTEMPTS) {
+        if (!setLabel(text, name, scale, twoLine)) continue; // 나눌 수 없는 이름
+        const label = ink(text.getBBox());
+        if (insideView(label) && fitsInShape(path, label) && !placed.some((p) => overlaps(label, p))) {
+          fitted = label;
+          break;
+        }
+      }
+
+      if (fitted) placed.push(fitted);
+      else {
+        setLabel(text, name, 1, false);
+        text.style.display = "none";
+      }
     }
   }
 
