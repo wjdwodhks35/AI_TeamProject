@@ -3,7 +3,7 @@
 // 지도는 입력 장치일 뿐이고, 실제 값은 기존 <select id="district"> 가 그대로 들고 있다.
 // 그래서 입력 수집(collectFeatures)과 422 오류 표시는 손댈 필요가 없다.
 
-import { MAP_HEIGHT, MAP_WIDTH, SEOUL_GEO } from "./seoul-geo.js";
+import { MAP_HEIGHT, MAP_WIDTH, RIVER, SEOUL_GEO } from "./seoul-geo.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -160,6 +160,15 @@ export function setupDistrictMap(container, select, dongSelect) {
   dongLayer.setAttribute("class", "dong-layer");
   svg.append(dongLayer);
 
+  // 한강은 맨 위에 깐다. 구·동 도형이 강 수면까지 덮고 있어서, 아래에 두면 가린다.
+  // 클릭은 그대로 아래로 흘려보낸다 (CSS pointer-events: none).
+  const river = document.createElementNS(SVG_NS, "path");
+  river.setAttribute("class", "river");
+  river.setAttribute("d", RIVER);
+  const riverTitle = document.createElementNS(SVG_NS, "title");
+  riverTitle.textContent = "한강";
+  river.append(riverTitle);
+  svg.append(river);
 
   const reset = document.createElement("button");
   reset.type = "button";

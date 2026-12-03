@@ -716,3 +716,10 @@ input[readonly] {
   color: var(--muted);
   cursor: default;
 }
+
+/* 한강. 구·동 도형이 강 수면까지 덮고 있어서 지도에 강이 빈칸으로 남지 않는다.
+ * 흰색으로 위에 덮어 강을 돌려준다. 클릭은 아래 도형으로 흘려보낸다. */
+.river {
+  fill: #fff;
+  pointer-events: none;
+}
