@@ -39,6 +39,14 @@ MIN_BUILT_YEAR = 1950
 MAX_BUILT_YEAR = 2030
 MIN_PRICE_KRW = 1  # 0 이하 금지
 MAX_PRICE_KRW = 1_000_000_000_000  # 1조원: 입력 오류 방지용 상한
+
+# 위 두 값은 **원본 데이터 정제 한계**다 (preprocess 에서 행을 버리는 기준).
+# 아래는 **사람이 API/UI 에 직접 넣는 값**의 한계로, 훨씬 좁다. 서울 실거래
+# 257,655건의 최저가 5,400만원 / 최고가 290억에 여유를 둔 값이다. 이 범위를 벗어난
+# 가격은 기준가 대비 격차가 의미를 잃어서 이상거래 판정이 엉뚱해진다.
+# ui/app.js 의 PRICE_MIN / PRICE_MAX 와 같은 값을 유지해야 한다.
+MIN_QUERY_PRICE_KRW = 10_000_000
+MAX_QUERY_PRICE_KRW = 50_000_000_000
 MIN_BASE_RATE = -1.0
 MAX_BASE_RATE = 20.0
 MAX_NAME_LENGTH = 60  # 동명·단지 일련번호 등 짧은 문자열 입력 상한

@@ -118,6 +118,23 @@ function numberOrUndefined(input) {
   return Number.isFinite(n) ? n : NaN;
 }
 
+// 이상거래 판정에 넣을 수 있는 거래가격 범위. 서울 실거래(257,655건) 최저 5,400만원,
+// 최고 290억이므로 양쪽에 여유를 둔 값이다. 범위를 벗어난 값은 기준가 대비 격차가
+// 의미를 잃어서 판정이 엉뚱해진다.
+const PRICE_MIN = 10_000_000;
+const PRICE_MAX = 50_000_000_000;
+
+/** 범위를 벗어났으면 이유를, 괜찮으면 null 을 돌려준다. */
+function priceRangeError(price) {
+  if (price < PRICE_MIN) {
+    return `${formatKrw(PRICE_MIN)} 이상으로 입력하세요. 서울 실거래 최저가는 5,400만원입니다.`;
+  }
+  if (price > PRICE_MAX) {
+    return `${formatKrw(PRICE_MAX)} 이하로 입력하세요. 서울 실거래 최고가는 290억입니다.`;
+  }
+  return null;
+}
+
 /**
  * 공통 거래 조건을 모은다.
  * 필수값 누락과 숫자 형식만 여기서 막고, 범위 검증은 서버(422)에 맡긴다.
@@ -587,6 +604,8 @@ const RUNNERS = {
       const price = numberOrUndefined($("price_krw"));
       if (price === undefined) return { errors: { price_krw: "실제 거래가격을 입력하세요." } };
       if (Number.isNaN(price)) return { errors: { price_krw: "숫자로 입력하세요." } };
+      const bad = priceRangeError(price);
+      if (bad) return { errors: { price_krw: bad } };
       return { value: Math.round(price) };
     },
     async run(features, priceKrw) {
@@ -1150,8 +1169,15 @@ function setupPriceHint() {
   const hint = $("price-krw-hint");
   const update = () => {
     const raw = input.value.trim();
-    hint.textContent =
-      raw === "" ? "원 단위로 입력합니다." : `= ${formatKrw(Number(raw))}`;
+    if (raw === "") {
+      hint.textContent = `천만원 단위 · ${formatKrw(PRICE_MIN)} ~ ${formatKrw(PRICE_MAX)}`;
+      hint.classList.remove("warn");
+      return;
+    }
+    const n = Number(raw);
+    const bad = Number.isFinite(n) ? priceRangeError(n) : "숫자로 입력하세요.";
+    hint.textContent = bad || `= ${formatKrw(n)}`;
+    hint.classList.toggle("warn", Boolean(bad));
   };
   input.addEventListener("input", update);
   update();
@@ -1163,6 +1189,24 @@ function setupMockToggle() {
   toggle.addEventListener("change", () => {
     useMock = toggle.checked;
     banner.hidden = !useMock;
+  });
+}
+
+/**
+ * 칸을 고치면 그 칸의 오류 문구를 지운다.
+ *
+ * 전에는 다음 실행 때까지 남아 있어서, 값을 고쳐 놓고도 아래에는 옛날 오류가 그대로
+ * 붙어 있었다 (25억을 넣었는데 "1,000만원 이상으로 입력하세요" 가 남는 식).
+ */
+function setupClearErrorOnEdit() {
+  document.querySelectorAll(".field-error[data-error-for]").forEach((error) => {
+    const input = $(error.dataset.errorFor);
+    if (!input) return;
+    const clear = () => {
+      error.textContent = "";
+    };
+    input.addEventListener("input", clear);
+    input.addEventListener("change", clear);
   });
 }
 
@@ -1178,6 +1222,7 @@ setupAutoValues();
 districtMap = setupDistrictMap($("district-map"), $("district"), $("dong"));
 setupTabs();
 setupPriceHint();
+setupClearErrorOnEdit();
 setupMockToggle();
 setupRunButtons();
 $("health-refresh").addEventListener("click", refreshHealth);

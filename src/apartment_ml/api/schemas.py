@@ -7,9 +7,9 @@ from pydantic import BaseModel, ConfigDict, Field
 from apartment_ml.models.forecast import MAX_HORIZON as MAX_FORECAST_MONTHS
 from apartment_ml.schemas import (
     MAX_BASE_RATE,
-    MAX_PRICE_KRW,
+    MAX_QUERY_PRICE_KRW,
     MIN_BASE_RATE,
-    MIN_PRICE_KRW,
+    MIN_QUERY_PRICE_KRW,
     ApartmentFeatures,
 )
 
@@ -181,7 +181,12 @@ class AnomalyPredictionRequest(ApartmentFeatures):
         extra="forbid",
         json_schema_extra={"examples": [{**EXAMPLE_FEATURES, "price_krw": 2_500_000_000}]},
     )
-    price_krw: int = Field(..., ge=MIN_PRICE_KRW, le=MAX_PRICE_KRW, description="실제 거래가격(원)")
+    price_krw: int = Field(
+        ...,
+        ge=MIN_QUERY_PRICE_KRW,
+        le=MAX_QUERY_PRICE_KRW,
+        description="실제 거래가격(원). 1,000만원 ~ 500억",
+    )
 
 
 class AnomalyPredictionResponse(BaseModel):
