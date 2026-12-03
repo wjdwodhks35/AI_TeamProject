@@ -262,7 +262,7 @@ def test_price_warns_about_complex_input(located_client):
 
 
 # -- 규칙 판정 ------------------------------------------------------------------
-# 분류 모델의 레이블은 '기준가보다 싼 거래' 인데 분류 입력에 기준가가 없어 모델이
+# 분류 모델의 레이블은 '기준가에서 벗어난 거래' 인데 분류 입력에 기준가가 없어 모델이
 # 규칙을 복원하지 못한다. 기준가는 응답에 이미 있으므로 규칙을 같이 낸다.
 
 
@@ -279,6 +279,47 @@ def test_rule_verdict_levels():
     unknown = rule_verdict(-5.0, None)
     assert unknown.level is RuleLevel.NORMAL
     assert any("직거래 여부" in r for r in unknown.reasons)
+
+
+def test_rule_verdict_catches_expensive_side():
+    """레이블이 direction=both 이므로 규칙도 비싼 쪽을 잡아야 한다.
+
+    예전에는 ``gap <= -20%`` 만 봐서 터무니없이 비싼 거래가 '의심 아님' 으로 나왔다.
+    """
+    from apartment_ml.models.anomaly_rules import GAP_THRESHOLD, RuleLevel, rule_verdict
+
+    assert GAP_THRESHOLD > 0  # 절댓값 기준이다
+
+    assert rule_verdict(30.0, False).level is RuleLevel.SUSPECT
+    assert rule_verdict(30.0, True).level is RuleLevel.STRONG
+    assert rule_verdict(19.0, False).level is RuleLevel.NORMAL  # 경계 안쪽
+
+    # 양쪽이 대칭이다
+    for pct in (20.0, 25.0, 60.0):
+        assert rule_verdict(pct, False).level is rule_verdict(-pct, False).level
+
+    # 어느 쪽으로 벗어났는지 말해 준다
+    assert any("비쌉니다" in r for r in rule_verdict(30.0, False).reasons)
+    assert any("쌉니다" in r for r in rule_verdict(-30.0, False).reasons)
+
+
+def test_anomaly_rejects_absurd_price(ready_client):
+    """사람이 넣는 가격은 서울 실거래 범위(5,400만원~290억)에 여유를 둔 선에서 막는다."""
+    from apartment_ml.schemas import MAX_QUERY_PRICE_KRW, MIN_QUERY_PRICE_KRW
+
+    def status(price: int) -> int:
+        return ready_client.post(
+            "/predict/anomaly", json={**FEATURES, "price_krw": price}
+        ).status_code
+
+    assert status(1) == 422  # 1원
+    assert status(MIN_QUERY_PRICE_KRW - 1) == 422
+    assert status(10**12) == 422  # 1조원
+    assert status(MAX_QUERY_PRICE_KRW + 1) == 422
+
+    assert status(MIN_QUERY_PRICE_KRW) == 200
+    assert status(MAX_QUERY_PRICE_KRW) == 200
+    assert status(925_000_000) == 200  # 천만원 배수가 아닌 실제 가격도 받는다
 
 
 def test_contract_date_bounds(ready_client):

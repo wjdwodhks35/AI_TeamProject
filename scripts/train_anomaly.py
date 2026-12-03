@@ -64,7 +64,7 @@ def direct_deal_baseline(part: pd.DataFrame) -> dict:
 
 
 def train_anomaly(
-    data_path: Path, label_source: str, settings: Settings, direction: str = "below"
+    data_path: Path, label_source: str, settings: Settings, direction: str = "both"
 ) -> dict:
     """공통 시간순 분할에서 모델 네 개를 비교하고 최종 모델과 지표를 저장한다."""
     data = load_transactions(data_path)
@@ -184,8 +184,8 @@ def main() -> None:
     parser.add_argument(
         "--direction",
         choices=("below", "both"),
-        default="below",
-        help="below: 기준가보다 싼 거래만 이상 (기본). both: 양쪽 모두",
+        default="both",
+        help="both: 기준가에서 어느 쪽으로든 벗어나면 이상 (기본). below: 싼 쪽만",
     )
     args = parser.parse_args()
     try:
