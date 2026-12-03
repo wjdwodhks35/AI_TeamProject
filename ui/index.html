@@ -157,9 +157,17 @@
       <section id="panel-anomaly" class="panel" role="tabpanel" aria-labelledby="tab-anomaly" hidden>
         <div class="field-grid">
           <div class="field wide">
-            <label for="price_krw">실제 거래가격 (천만원) <span class="req">*</span></label>
-            <input type="number" id="price_krw" min="1" max="5000" step="1" placeholder="250" />
-            <p class="hint" id="price-krw-hint">천만원 단위 · 250 이면 25억원</p>
+            <label for="price_eok">실제 거래가격 <span class="req">*</span></label>
+            <div class="price-pair">
+              <input type="number" id="price_eok" min="0" max="500" step="1" placeholder="9"
+                aria-label="거래가격 억 단위" />
+              <span class="unit">억</span>
+              <input type="number" id="price_manwon" min="0" max="9999" step="500" placeholder="2500"
+                aria-label="거래가격 만원 단위" />
+              <span class="unit">만원</span>
+            </div>
+            <input type="hidden" id="price_krw" />
+            <p class="hint" id="price-krw-hint">예: 9억 2,500만원</p>
             <p class="field-error" data-error-for="price_krw"></p>
           </div>
         </div>

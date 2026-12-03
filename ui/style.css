@@ -198,6 +198,24 @@ button.ghost {
   gap: 0.7rem;
 }
 
+/* 거래가격은 '9억 2,500만원' 처럼 말하는 순서대로 두 칸에 나눠 받는다.
+   한 칸에 원 단위로 받으면 0 을 아홉 개 세야 하고, 천만원 단위로 받으면
+   쓰는 사람이 나눗셈을 해야 한다. */
+.price-pair {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.price-pair input {
+  width: 7rem;
+}
+
+.price-pair .unit {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 /* 지도 옆 칸에 자치구 -> 동 -> 단지를 세로로 좁혀 간다 */
 .district-fields {
   display: grid;

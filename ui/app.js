@@ -118,33 +118,42 @@ function numberOrUndefined(input) {
   return Number.isFinite(n) ? n : NaN;
 }
 
-// 거래가격 칸은 **천만원 단위**로 받는다. 1 을 넣으면 1,000만원이다.
-// 원 단위로 받으면 25억을 넣을 때 0 을 아홉 개 세야 해서 쓰기 어려웠다.
-// 사이값은 소수로 넣는다 (92.5 = 9억 2,500만원).
-const PRICE_UNIT_KRW = 10_000_000;
+// 거래가격은 '9억 2,500만원' 처럼 **억 칸과 만원 칸**으로 나눠 받는다.
+// 한 칸에 원 단위로 받으면 25억을 넣을 때 0 을 아홉 개 세야 하고, 천만원 단위로
+// 받으면 쓰는 사람이 92.5 를 암산해야 한다. 나눠 받으면 둘 다 없어진다.
+const EOK = 100_000_000;
+const MANWON = 10_000;
 
 // 넣을 수 있는 범위. 서울 실거래(257,655건) 최저 5,400만원, 최고 290억이므로 양쪽에
 // 여유를 둔 값이다. 범위를 벗어난 값은 기준가 대비 격차가 의미를 잃어서 판정이
 // 엉뚱해진다. 서버도 같은 범위로 막는다 (MIN/MAX_QUERY_PRICE_KRW).
-const PRICE_MIN_UNITS = 1; // 1,000만원
-const PRICE_MAX_UNITS = 5_000; // 500억원
+const PRICE_MIN_KRW = 10_000_000; // 1,000만원
+const PRICE_MAX_KRW = 50_000_000_000; // 500억원
 
-/** 천만원 단위 입력값을 원으로 바꾼다. */
-function unitsToKrw(units) {
-  return Math.round(units * PRICE_UNIT_KRW);
+/**
+ * 억 칸과 만원 칸을 합쳐 원으로 돌려준다.
+ *
+ * 둘 다 비면 undefined, 숫자가 아니면 NaN. 한쪽만 채우는 것은 허용한다
+ * (25억 짜리는 만원 칸을 비워 두는 게 자연스럽다). 만원 칸에 1억이 넘는 값을
+ * 넣어도 그냥 합친다 — 막기보다 더해 주는 쪽이 덜 당황스럽다.
+ */
+function readPriceKrw() {
+  const eokRaw = $("price_eok").value.trim();
+  const manRaw = $("price_manwon").value.trim();
+  if (eokRaw === "" && manRaw === "") return undefined;
+  const eok = eokRaw === "" ? 0 : Number(eokRaw);
+  const man = manRaw === "" ? 0 : Number(manRaw);
+  if (!Number.isFinite(eok) || !Number.isFinite(man)) return NaN;
+  return Math.round(eok * EOK + man * MANWON);
 }
 
-/** 범위를 벗어났으면 이유를, 괜찮으면 null 을 돌려준다. 단위는 천만원이다. */
-function priceRangeError(units) {
-  if (units < PRICE_MIN_UNITS) {
-    return `${PRICE_MIN_UNITS} 이상으로 입력하세요 (${formatKrw(
-      unitsToKrw(PRICE_MIN_UNITS)
-    )}). 서울 실거래 최저가는 5,400만원입니다.`;
+/** 범위를 벗어났으면 이유를, 괜찮으면 null 을 돌려준다. */
+function priceRangeError(krw) {
+  if (krw < PRICE_MIN_KRW) {
+    return `${formatKrw(PRICE_MIN_KRW)} 이상으로 입력하세요. 서울 실거래 최저가는 5,400만원입니다.`;
   }
-  if (units > PRICE_MAX_UNITS) {
-    return `${PRICE_MAX_UNITS.toLocaleString("ko-KR")} 이하로 입력하세요 (${formatKrw(
-      unitsToKrw(PRICE_MAX_UNITS)
-    )}). 서울 실거래 최고가는 290억입니다.`;
+  if (krw > PRICE_MAX_KRW) {
+    return `${formatKrw(PRICE_MAX_KRW)} 이하로 입력하세요. 서울 실거래 최고가는 290억입니다.`;
   }
   return null;
 }
@@ -615,12 +624,12 @@ const RUNNERS = {
   anomaly: {
     container: () => $("result-anomaly"),
     extra() {
-      const units = numberOrUndefined($("price_krw"));
-      if (units === undefined) return { errors: { price_krw: "실제 거래가격을 입력하세요." } };
-      if (Number.isNaN(units)) return { errors: { price_krw: "숫자로 입력하세요." } };
-      const bad = priceRangeError(units);
+      const krw = readPriceKrw();
+      if (krw === undefined) return { errors: { price_krw: "실제 거래가격을 입력하세요." } };
+      if (Number.isNaN(krw)) return { errors: { price_krw: "숫자로 입력하세요." } };
+      const bad = priceRangeError(krw);
       if (bad) return { errors: { price_krw: bad } };
-      return { value: unitsToKrw(units) };
+      return { value: krw };
     },
     async run(features, priceKrw) {
       return useMock
@@ -1179,25 +1188,27 @@ function setupTabs() {
 }
 
 function setupPriceHint() {
-  const input = $("price_krw");
   const hint = $("price-krw-hint");
+  const error = document.querySelector('[data-error-for="price_krw"]');
+  const hidden = $("price_krw");
   const update = () => {
-    const raw = input.value.trim();
-    if (raw === "") {
-      hint.textContent = `천만원 단위 · ${PRICE_MIN_UNITS} ~ ${PRICE_MAX_UNITS.toLocaleString(
-        "ko-KR"
-      )} (${formatKrw(unitsToKrw(PRICE_MIN_UNITS))} ~ ${formatKrw(
-        unitsToKrw(PRICE_MAX_UNITS)
-      )})`;
-      hint.classList.remove("warn");
+    if (error) error.textContent = "";
+    const krw = readPriceKrw();
+    if (krw === undefined || Number.isNaN(krw)) {
+      hidden.value = "";
+      hint.textContent = krw === undefined ? "예: 9억 2,500만원" : "숫자로 입력하세요.";
+      hint.classList.toggle("warn", Number.isNaN(krw));
       return;
     }
-    const n = Number(raw);
-    const bad = Number.isFinite(n) ? priceRangeError(n) : "숫자로 입력하세요.";
-    hint.textContent = bad || `= ${formatKrw(unitsToKrw(n))}`;
+    hidden.value = String(krw);
+    const bad = priceRangeError(krw);
+    hint.textContent = bad || `= ${formatKrw(krw)}`;
     hint.classList.toggle("warn", Boolean(bad));
   };
-  input.addEventListener("input", update);
+  [$("price_eok"), $("price_manwon")].forEach((input) => {
+    input.addEventListener("input", update);
+    input.addEventListener("change", update);
+  });
   update();
 }
 
