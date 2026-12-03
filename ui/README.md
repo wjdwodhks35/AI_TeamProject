@@ -59,7 +59,7 @@ python -m http.server 5173 --directory ui
 | `index.html` | 공통 입력 폼(자치구 → 동 → 단지 포함) + 기능 탭 3개 |
 | `api.js` | API 호출과 오류 변환 (`ApiError`) |
 | `app.js` | 입력 수집, 결과·오류 렌더링 |
-| `mock.js` | 개발용 가짜 응답 (모델 없을 때 화면 확인용) |
+| `mock.js` | 개발용 가짜 응답 (모델 없을 때 화면 확인용). 주소에 `?mock=1` 을 붙이면 켜집니다 |
 | `map.js` | 지도 동작: 자치구 → 법정동 확대, 클릭 선택, 라벨 배치 |
 | `seoul-geo.js` | 자치구 경계 (자동 생성) |
 | `seoul-dong-geo.js` | 법정동 경계 (자동 생성). 확대할 때만 받습니다 |

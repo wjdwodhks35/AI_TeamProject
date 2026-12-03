@@ -118,19 +118,33 @@ function numberOrUndefined(input) {
   return Number.isFinite(n) ? n : NaN;
 }
 
-// 이상거래 판정에 넣을 수 있는 거래가격 범위. 서울 실거래(257,655건) 최저 5,400만원,
-// 최고 290억이므로 양쪽에 여유를 둔 값이다. 범위를 벗어난 값은 기준가 대비 격차가
-// 의미를 잃어서 판정이 엉뚱해진다.
-const PRICE_MIN = 10_000_000;
-const PRICE_MAX = 50_000_000_000;
+// 거래가격 칸은 **천만원 단위**로 받는다. 1 을 넣으면 1,000만원이다.
+// 원 단위로 받으면 25억을 넣을 때 0 을 아홉 개 세야 해서 쓰기 어려웠다.
+// 사이값은 소수로 넣는다 (92.5 = 9억 2,500만원).
+const PRICE_UNIT_KRW = 10_000_000;
 
-/** 범위를 벗어났으면 이유를, 괜찮으면 null 을 돌려준다. */
-function priceRangeError(price) {
-  if (price < PRICE_MIN) {
-    return `${formatKrw(PRICE_MIN)} 이상으로 입력하세요. 서울 실거래 최저가는 5,400만원입니다.`;
+// 넣을 수 있는 범위. 서울 실거래(257,655건) 최저 5,400만원, 최고 290억이므로 양쪽에
+// 여유를 둔 값이다. 범위를 벗어난 값은 기준가 대비 격차가 의미를 잃어서 판정이
+// 엉뚱해진다. 서버도 같은 범위로 막는다 (MIN/MAX_QUERY_PRICE_KRW).
+const PRICE_MIN_UNITS = 1; // 1,000만원
+const PRICE_MAX_UNITS = 5_000; // 500억원
+
+/** 천만원 단위 입력값을 원으로 바꾼다. */
+function unitsToKrw(units) {
+  return Math.round(units * PRICE_UNIT_KRW);
+}
+
+/** 범위를 벗어났으면 이유를, 괜찮으면 null 을 돌려준다. 단위는 천만원이다. */
+function priceRangeError(units) {
+  if (units < PRICE_MIN_UNITS) {
+    return `${PRICE_MIN_UNITS} 이상으로 입력하세요 (${formatKrw(
+      unitsToKrw(PRICE_MIN_UNITS)
+    )}). 서울 실거래 최저가는 5,400만원입니다.`;
   }
-  if (price > PRICE_MAX) {
-    return `${formatKrw(PRICE_MAX)} 이하로 입력하세요. 서울 실거래 최고가는 290억입니다.`;
+  if (units > PRICE_MAX_UNITS) {
+    return `${PRICE_MAX_UNITS.toLocaleString("ko-KR")} 이하로 입력하세요 (${formatKrw(
+      unitsToKrw(PRICE_MAX_UNITS)
+    )}). 서울 실거래 최고가는 290억입니다.`;
   }
   return null;
 }
@@ -601,12 +615,12 @@ const RUNNERS = {
   anomaly: {
     container: () => $("result-anomaly"),
     extra() {
-      const price = numberOrUndefined($("price_krw"));
-      if (price === undefined) return { errors: { price_krw: "실제 거래가격을 입력하세요." } };
-      if (Number.isNaN(price)) return { errors: { price_krw: "숫자로 입력하세요." } };
-      const bad = priceRangeError(price);
+      const units = numberOrUndefined($("price_krw"));
+      if (units === undefined) return { errors: { price_krw: "실제 거래가격을 입력하세요." } };
+      if (Number.isNaN(units)) return { errors: { price_krw: "숫자로 입력하세요." } };
+      const bad = priceRangeError(units);
       if (bad) return { errors: { price_krw: bad } };
-      return { value: Math.round(price) };
+      return { value: unitsToKrw(units) };
     },
     async run(features, priceKrw) {
       return useMock
@@ -1170,26 +1184,30 @@ function setupPriceHint() {
   const update = () => {
     const raw = input.value.trim();
     if (raw === "") {
-      hint.textContent = `천만원 단위 · ${formatKrw(PRICE_MIN)} ~ ${formatKrw(PRICE_MAX)}`;
+      hint.textContent = `천만원 단위 · ${PRICE_MIN_UNITS} ~ ${PRICE_MAX_UNITS.toLocaleString(
+        "ko-KR"
+      )} (${formatKrw(unitsToKrw(PRICE_MIN_UNITS))} ~ ${formatKrw(
+        unitsToKrw(PRICE_MAX_UNITS)
+      )})`;
       hint.classList.remove("warn");
       return;
     }
     const n = Number(raw);
     const bad = Number.isFinite(n) ? priceRangeError(n) : "숫자로 입력하세요.";
-    hint.textContent = bad || `= ${formatKrw(n)}`;
+    hint.textContent = bad || `= ${formatKrw(unitsToKrw(n))}`;
     hint.classList.toggle("warn", Boolean(bad));
   };
   input.addEventListener("input", update);
   update();
 }
 
-function setupMockToggle() {
-  const toggle = $("mock-toggle");
-  const banner = $("mock-banner");
-  toggle.addEventListener("change", () => {
-    useMock = toggle.checked;
-    banner.hidden = !useMock;
-  });
+/**
+ * 개발용 가짜 응답. 배포한 화면처럼 보여야 하므로 켜는 버튼을 두지 않는다.
+ * 쓸 일이 있으면 주소 끝에 ?mock=1 을 붙인다. 켜지면 배너가 뜬다.
+ */
+function setupMock() {
+  useMock = new URLSearchParams(location.search).get("mock") === "1";
+  $("mock-banner").hidden = !useMock;
 }
 
 /**
@@ -1223,7 +1241,7 @@ districtMap = setupDistrictMap($("district-map"), $("district"), $("dong"));
 setupTabs();
 setupPriceHint();
 setupClearErrorOnEdit();
-setupMockToggle();
+setupMock();
 setupRunButtons();
 $("health-refresh").addEventListener("click", refreshHealth);
 refreshHealth();

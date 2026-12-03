@@ -12,10 +12,6 @@
       <div class="topbar-right">
         <span id="health-text" class="health">서버 상태 확인 중…</span>
         <button id="health-refresh" type="button" class="ghost">상태 새로고침</button>
-        <label class="mock-toggle">
-          <input type="checkbox" id="mock-toggle" />
-          개발용 가짜 응답
-        </label>
       </div>
     </header>
 
@@ -161,9 +157,9 @@
       <section id="panel-anomaly" class="panel" role="tabpanel" aria-labelledby="tab-anomaly" hidden>
         <div class="field-grid">
           <div class="field wide">
-            <label for="price_krw">실제 거래가격 (원) <span class="req">*</span></label>
-            <input type="number" id="price_krw" min="10000000" max="50000000000" step="10000000" placeholder="2500000000" />
-            <p class="hint" id="price-krw-hint">천만원 단위 · 1,000만원 ~ 500억</p>
+            <label for="price_krw">실제 거래가격 (천만원) <span class="req">*</span></label>
+            <input type="number" id="price_krw" min="1" max="5000" step="1" placeholder="250" />
+            <p class="hint" id="price-krw-hint">천만원 단위 · 250 이면 25억원</p>
             <p class="field-error" data-error-for="price_krw"></p>
           </div>
         </div>
