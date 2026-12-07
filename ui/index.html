@@ -192,6 +192,12 @@
       </section>
     </main>
 
+    <!-- 실행 버튼이 화면 밖으로 나갔을 때만 뜬다. 항상 떠 있으면 폼 위쪽을 채우는
+         동안 누를 수도 없는 버튼이 계속 자리를 먹는다. -->
+    <div id="run-bar" hidden>
+      <button type="button" id="run-bar-btn"></button>
+    </div>
+
     <script type="module" src="app.js"></script>
   </body>
 </html>

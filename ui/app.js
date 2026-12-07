@@ -400,8 +400,9 @@ const CHART = {
   w: 640,
   h: 240,
   left: 56,
-  // 오른쪽 끝 가격 라벨이 안쪽으로 붙으므로 여백은 조금만 둔다.
-  right: 12,
+  // 오른쪽 끝 가격 라벨은 안쪽으로 붙지만, 금리 선 양 끝에 '0.5%' 같은 라벨을
+  // 바깥에 다는 자리가 필요하다.
+  right: 40,
   top: 16,
   bottom: 28,
   line: "#1f1f1f",
@@ -503,6 +504,22 @@ function bandChart(points, rateLines = [], active = null) {
     })
     .join("");
 
+  // 회색 선 여섯 개가 똑같이 생겨서, 금리가 오르면 가격이 어느 쪽으로 가는지 읽을
+  // 수가 없었다. 호버하면 <title> 이 뜨지만 1px 선이라 맞추기 어렵고 터치에서는
+  // 아예 안 된다. 양 끝 금리만 선 끝에 적으면 방향을 바로 읽을 수 있다. 가운데
+  // 선들까지 적으면 서로 겹친다.
+  const sorted = [...rateLines].sort((a, b) => a.base_rate - b.base_rate);
+  const edges = sorted.length > 1 ? [sorted[0], sorted[sorted.length - 1]] : [];
+  const rateEndLabels = edges
+    .map((l) => {
+      const last = l.prices_krw[l.prices_krw.length - 1];
+      return (
+        `<text x="${(w - CHART.right + 5).toFixed(1)}" y="${(y(last) + 4).toFixed(1)}" ` +
+        `text-anchor="start" class="rate-end">${l.base_rate.toFixed(1)}%</text>`
+      );
+    })
+    .join("");
+
   const hover = points
     .map(
       (p, i) =>
@@ -520,7 +537,7 @@ function bandChart(points, rateLines = [], active = null) {
     `${gridLines}<path d="${area}" fill="${CHART.band}" opacity="0.55"/>` +
     `${ratePaths}` +
     `<path d="${line}" fill="none" stroke="${CHART.line}" stroke-width="2"/>` +
-    `${endLabels}${monthLabel(0)}${monthLabel(points.length - 1)}${hover}</svg>`
+    `${endLabels}${rateEndLabels}${monthLabel(0)}${monthLabel(points.length - 1)}${hover}</svg>`
   );
 }
 
@@ -1294,6 +1311,46 @@ function setupEnterToRun() {
   });
 }
 
+/**
+ * 진짜 실행 버튼이 화면 밖에 있을 때만 아래쪽 바를 띄운다.
+ *
+ * 1500x900 에서 버튼은 y=1053 이라 처음부터 화면 밖이고, 24개월 표를 펼친 뒤에는
+ * 다시 실행하려고 1,000px 가까이 거슬러 올라가야 했다. 항상 떠 있는 바는 세로
+ * 공간을 늘 먹으므로, 필요할 때만 보이게 한다.
+ */
+function setupRunBar() {
+  const bar = $("run-bar");
+  const proxy = $("run-bar-btn");
+  if (!bar || !proxy || typeof IntersectionObserver !== "function") return;
+
+  let watched = null;
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      bar.hidden = entry.isIntersecting;
+    },
+    { threshold: 1 },
+  );
+
+  const sync = () => {
+    const real = document.querySelector(".panel:not([hidden]) .run");
+    if (watched) observer.unobserve(watched);
+    watched = real;
+    if (!watched) {
+      bar.hidden = true;
+      return;
+    }
+    proxy.textContent = watched.textContent;
+    observer.observe(watched);
+  };
+
+  proxy.addEventListener("click", () => watched?.click());
+  // 탭을 바꾸면 보는 버튼도 바뀐다. 패널의 hidden 이 바뀐 뒤에 다시 잡는다.
+  document
+    .querySelectorAll("[data-tab]")
+    .forEach((tab) => tab.addEventListener("click", () => setTimeout(sync, 0)));
+  sync();
+}
+
 const RESULT_IDS = ["result-price", "result-anomaly", "result-forecast"];
 
 /**
@@ -1346,6 +1403,7 @@ setupTabs();
 setupPriceHint();
 setupClearErrorOnEdit();
 setupEnterToRun();
+setupRunBar();
 setupClearResultsOnEdit();
 setupContractDateRange();
 setupMock();
