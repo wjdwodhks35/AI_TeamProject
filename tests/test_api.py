@@ -344,4 +344,3 @@ def test_contract_date_bounds(ready_client):
     assert status(MIN_QUERY_CONTRACT_DATE.isoformat()) == 200
     assert status((date.today() + timedelta(days=30)).isoformat()) == 200
     assert status("2099-01-01") == 422  # 1년 넘는 미래는 /forecast/price 로
-
