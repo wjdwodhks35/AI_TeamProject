@@ -130,6 +130,11 @@ const MANWON = 10_000;
 const PRICE_MIN_KRW = 10_000_000; // 1,000만원
 const PRICE_MAX_KRW = 50_000_000_000; // 500억원
 
+// 만원 칸은 9999 까지. 전에는 1억이 넘어도 말 없이 더해서 1억 2,000만원으로 쳤는데,
+// 친 사람은 자기가 무엇을 넣었는지 알 수 없었다. 고쳐 주는 대신 규칙을 알려 준다.
+const MAX_MANWON = 9_999;
+const OVER_MANWON = Symbol("만원 칸 초과");
+
 /**
  * 억 칸과 만원 칸을 합쳐 원으로 돌려준다.
  *
@@ -144,6 +149,7 @@ function readPriceKrw() {
   const eok = eokRaw === "" ? 0 : Number(eokRaw);
   const man = manRaw === "" ? 0 : Number(manRaw);
   if (!Number.isFinite(eok) || !Number.isFinite(man)) return NaN;
+  if (man > MAX_MANWON) return OVER_MANWON;
   return Math.round(eok * EOK + man * MANWON);
 }
 
@@ -201,6 +207,7 @@ function collectFeatures() {
   const floorMax = Number(floorInput.max);
   if (floor === undefined) errors.floor = "층을 입력하세요.";
   else if (Number.isNaN(floor)) errors.floor = "숫자로 입력하세요.";
+  else if (!Number.isInteger(floor)) errors.floor = "층은 정수로 입력하세요.";
   else if (floor < floorMin || floor > floorMax)
     errors.floor = `${floorMin} ~ ${floorMax}층 사이로 입력하세요.`;
   else features.floor = floor;
@@ -373,11 +380,7 @@ function renderAnomaly(container, data) {
       ${rows([
         ["기준가격", data.reference_price_krw === null ? "없음 (가격 모델 미준비)" : formatKrw(data.reference_price_krw)],
         ["기준가격 대비", data.price_gap_pct === null ? "-" : formatPct(data.price_gap_pct)],
-        [
-          "분류 모델 판정",
-          `${escapeHtml(modelVerdict)} (점수 ${formatPct(data.suspicion_score * 100)}, 임계값 ${formatPct(data.threshold * 100)})`,
-        ],
-        ["사용 모델", data.model_name ?? "-"],
+        ["판정 기준", "기준가격 대비 격차 · 직거래 여부"],
       ])}
       ${warningList(data.warnings)}
     </div>`;
@@ -626,9 +629,12 @@ const RUNNERS = {
     extra() {
       const krw = readPriceKrw();
       if (krw === undefined) return { errors: { price_krw: "실제 거래가격을 입력하세요." } };
-      if (Number.isNaN(krw)) return { errors: { price_krw: "숫자로 입력하세요." } };
-      const bad = priceRangeError(krw);
-      if (bad) return { errors: { price_krw: bad } };
+      // 아래 경우는 칸 바로 밑 안내문이 이미 빨갛게 같은 말을 하고 있다. 필드오류에
+      // 또 적으면 같은 문구가 두 번 뜬다. 실행은 막되(키가 있으면 막힌다) 문구는
+      // 비워 둔다.
+      if (Number.isNaN(krw) || krw === OVER_MANWON || priceRangeError(krw)) {
+        return { errors: { price_krw: "" } };
+      }
       return { value: krw };
     },
     async run(features, priceKrw) {
@@ -952,9 +958,12 @@ async function loadLocations(district) {
   locations = null;
 
   // 자치구가 바뀌면 이전 자치구의 단지·친 글자는 모두 무효다.
+  // 준공연도도 여기 포함된다 — 단지에서 자동으로 채운 값이라 단지가 사라지면
+  // 같이 사라져야 하는데, 전에는 이전 단지 값(1979)이 그대로 남아 있었다.
   selectedComplex = null;
   applyAreas(null);
   applyFloorRange(null);
+  $("built_year").value = "";
 
   if (!district) {
     setPlaceholder(dongSelect, "자치구를 먼저 선택");
@@ -1194,6 +1203,12 @@ function setupPriceHint() {
   const update = () => {
     if (error) error.textContent = "";
     const krw = readPriceKrw();
+    if (krw === OVER_MANWON) {
+      hidden.value = "";
+      hint.textContent = `만원 칸은 ${MAX_MANWON.toLocaleString("ko-KR")} 까지입니다. 1억 이상은 앞 칸에 넣으세요.`;
+      hint.classList.add("warn");
+      return;
+    }
     if (krw === undefined || Number.isNaN(krw)) {
       hidden.value = "";
       hint.textContent = krw === undefined ? "예: 9억 2,500만원" : "숫자로 입력하세요.";
@@ -1239,6 +1254,44 @@ function setupClearErrorOnEdit() {
   });
 }
 
+const RESULT_IDS = ["result-price", "result-anomaly", "result-forecast"];
+
+/**
+ * 입력이 바뀌면 이미 떠 있는 결과를 지운다.
+ *
+ * 전에는 결과가 그대로 남아서, 자치구를 강남구에서 노원구로 바꿔도 화면 아래에는
+ * 강남 은마 36억이 그대로 있었다. 바뀐 입력에 맞지 않는 숫자가 남아 있으면 그게
+ * 새 자치구의 값인 줄 알게 된다.
+ */
+function clearResults() {
+  for (const id of RESULT_IDS) {
+    const el = $(id);
+    if (el) el.innerHTML = "";
+  }
+}
+
+function setupClearResultsOnEdit() {
+  const form = $("feature-form");
+  if (!form) return;
+  // 결과 칸도 폼 안에 있다. 거기서 난 이벤트(금리 버튼, 숫자로 보기)까지 올라오므로
+  // 결과 안에서 시작한 것은 넘긴다 — 안 그러면 결과가 자기 자신을 지운다.
+  const onEdit = (event) => {
+    if (event.target.closest?.(".result")) return;
+    clearResults();
+  };
+  form.addEventListener("input", onEdit);
+  form.addEventListener("change", onEdit);
+}
+
+/** 계약일 상한. 그보다 먼 미래는 서버가 막는다 (MAX_CONTRACT_DATE_YEARS_AHEAD). */
+function setupContractDateRange() {
+  const input = $("contract_date");
+  if (!input) return;
+  const limit = new Date();
+  limit.setFullYear(limit.getFullYear() + 1);
+  input.max = limit.toISOString().slice(0, 10);
+}
+
 function setupRunButtons() {
   document.querySelectorAll("[data-run]").forEach((button) => {
     button.addEventListener("click", () => handleRun(button.dataset.run, button));
@@ -1252,6 +1305,8 @@ districtMap = setupDistrictMap($("district-map"), $("district"), $("dong"));
 setupTabs();
 setupPriceHint();
 setupClearErrorOnEdit();
+setupClearResultsOnEdit();
+setupContractDateRange();
 setupMock();
 setupRunButtons();
 $("health-refresh").addEventListener("click", refreshHealth);

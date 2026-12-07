@@ -103,7 +103,7 @@
             <div class="field-pair">
               <div class="field">
                 <label for="contract_date">계약일 <span class="req">*</span></label>
-                <input type="date" id="contract_date" name="contract_date" />
+                <input type="date" id="contract_date" name="contract_date" min="2021-02-01" />
                 <p class="field-error" data-error-for="contract_date"></p>
               </div>
 
@@ -183,6 +183,7 @@
             <select id="forecast_months" name="forecast_months">
               <option value="6">6개월</option>
               <option value="12" selected>12개월</option>
+              <option value="24">24개월</option>
             </select>
           </div>
         </div>
