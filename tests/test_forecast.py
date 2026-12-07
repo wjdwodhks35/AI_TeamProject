@@ -175,3 +175,46 @@ def test_inner_band_width_matches_the_50_percent_quantile():
     outer = math.log(p.high_krw / p.price_krw)
     inner = math.log(p.inner_high_krw / p.price_krw)
     assert inner / outer == pytest.approx(BAND_Z_INNER / BAND_Z)
+
+
+def test_level_gap_follows_the_forecast_month():
+    """계약일을 옮기면 '조회표가 몇 달 낡았는지' 도 같이 옮겨야 한다.
+
+    전에는 prev_level_gap 이 사용자가 넣은 계약일에 묶여 12개월치 전망 전체에
+    그대로 박혔다. 그래서 계약일만 바꿔도 전망이 달라졌다 — 전망은 '지금부터
+    앞으로' 라 계약일과 무관해야 하는데도.
+    """
+    seen: list[float] = []
+
+    class GapModel:
+        name = "gap"
+        market_ = None
+        log_residual_sd_ = 0.0
+
+        def predict_with_market(self, frame, market):
+            seen.extend(frame[S.PREV_LEVEL_GAP].tolist())
+            return np.full(len(frame), 1e9)
+
+    f = MarketIndexForecaster().fit(history())
+
+    def row(date: str, gap: float) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                S.CONTRACT_DATE: [pd.Timestamp(date)],
+                S.DISTRICT: ["강남구"],
+                S.AREA_M2: [84.0],
+                S.PREV_LEVEL_GAP: [gap],
+            }
+        )
+
+    # 조회표 기록 시점이 같으면(2024-07), 계약일이 무엇이든 전망에 들어가는 gap 은 같다
+    seen.clear()
+    forecast_prices(GapModel(), row("2025-01-15", 6.0), f, months=3)
+    from_january = list(seen)
+
+    seen.clear()
+    forecast_prices(GapModel(), row("2025-06-15", 11.0), f, months=3)
+    assert seen == from_january
+
+    # 그리고 달이 갈수록 1씩 낡는다
+    assert from_january == [from_january[0] + i for i in range(3)]

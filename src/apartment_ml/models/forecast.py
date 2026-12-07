@@ -276,11 +276,12 @@ def forecast_prices(
     extended = forecaster.extend(months)
     target_months = [forecaster.last_month + i for i in range(1, months + 1)]
 
+    origin = pd.Period(pd.Timestamp(features[S.CONTRACT_DATE].iloc[0]), freq="M")
     frame = pd.concat([features] * months, ignore_index=True)
     frame[S.CONTRACT_DATE] = [
         month.to_timestamp() + pd.Timedelta(days=day - 1) for month in target_months
     ]
-    frame = _refresh_date_parts(frame)
+    frame = _shift_level_gap(_refresh_date_parts(frame), origin)
 
     try:
         prices = model.predict_with_market(frame, extended)
@@ -360,6 +361,25 @@ def forecast_rate_lines(
             )
         )
     return lines
+
+
+def _shift_level_gap(frame: pd.DataFrame, origin: pd.Period) -> pd.DataFrame:
+    """계약일을 옮겼으면 '조회표가 몇 달 낡았는지' 도 같이 옮긴다.
+
+    ``prev_level_gap`` 은 단지 수준 조회표의 기록 시점과 계약일 사이의 개월 수다
+    (models/complex_level.py). 계약일만 미래로 옮기고 이 값을 그대로 두면,
+    사용자가 넣은 계약일에 묶인 낡음 정도가 12개월치 전망 전체에 그대로 박힌다.
+    그래서 계약일을 바꿔도 전망이 안 변해야 하는데 변했다.
+
+    조회표 기록 시점 = ``origin - 원래 gap`` 이므로, 새 gap 은
+    ``원래 gap + (새 달 - origin)`` 이다. 조회표를 다시 뒤질 필요가 없다.
+    """
+    if S.PREV_LEVEL_GAP not in frame.columns:
+        return frame
+    gap = pd.to_numeric(frame[S.PREV_LEVEL_GAP], errors="coerce")
+    months = pd.PeriodIndex(pd.to_datetime(frame[S.CONTRACT_DATE]), freq="M")
+    frame[S.PREV_LEVEL_GAP] = gap + (months.asi8 - origin.ordinal)
+    return frame
 
 
 def _refresh_date_parts(frame: pd.DataFrame) -> pd.DataFrame:

@@ -323,16 +323,25 @@ def test_anomaly_rejects_absurd_price(ready_client):
 
 
 def test_contract_date_bounds(ready_client):
-    """면적·층·자치구는 막는데 날짜만 뚫려 있었다. 1900년이 200 으로 통과했다."""
+    """면적·층·자치구는 막는데 날짜만 뚫려 있었다. 1900년이 200 으로 통과했다.
+
+    하한은 2006(실거래가 공개)이 아니라 **시장지수가 시작하는 2021-02** 다.
+    그 전 날짜는 지수를 못 찾아 전역 평균 상수로 조용히 떨어져서, 오류도 없이
+    근거 없는 숫자가 나왔다 (2006-01-01 에 15억).
+    """
     from datetime import date, timedelta
+
+    from apartment_ml.schemas import MIN_QUERY_CONTRACT_DATE
 
     def status(value: str) -> int:
         return ready_client.post(
             "/predict/price", json={**FEATURES, "contract_date": value}
         ).status_code
 
-    assert status("1900-01-01") == 422  # 실거래가 공개(2006) 이전
-    assert status("2005-12-31") == 422
-    assert status("2006-01-01") == 200
+    assert status("1900-01-01") == 422
+    assert status("2006-01-01") == 422  # 자료는 있어도 시세 지수가 없다
+    assert status((MIN_QUERY_CONTRACT_DATE - timedelta(days=1)).isoformat()) == 422
+    assert status(MIN_QUERY_CONTRACT_DATE.isoformat()) == 200
     assert status((date.today() + timedelta(days=30)).isoformat()) == 200
     assert status("2099-01-01") == 422  # 1년 넘는 미래는 /forecast/price 로
+

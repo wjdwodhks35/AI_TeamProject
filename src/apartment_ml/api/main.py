@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 from uuid import uuid4
 
+import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -56,6 +57,7 @@ from apartment_ml.models.base import AnomalyDetector, ModelNotReadyError, PriceP
 from apartment_ml.models.complex_directory import ComplexDirectory, ComplexDirectoryError
 from apartment_ml.models.complex_level import ComplexLevel, ComplexLevelError
 from apartment_ml.models.forecast import (
+    MAX_HORIZON,
     ForecastError,
     MarketIndexForecaster,
     forecast_prices,
@@ -98,6 +100,53 @@ def _location_warnings(
             f"모델이 본 적 없는 단지이므로 자치구 수준 추정에 가깝습니다."
         ]
     return []
+
+
+def _predict_price_at_date(
+    model: object, frame: pd.DataFrame, request: Request
+) -> tuple[np.ndarray, int]:
+    """계약일 시점의 가격. 데이터 마지막 달을 넘으면 **연장 지수**로 계산한다.
+
+    시장지수는 2026-09 에서 끝난다. 그냥 ``predict`` 를 부르면 그 이후 계약일은
+    전부 마지막 달 값으로 고정돼서, 2026-12 를 넣든 2030년을 넣든 같은 답이
+    나왔다 (MarketIndex.transform). 그래서 같은 2026-12 인데도 가격 예측은
+    2026-09 시세, 시세 전망은 연장 지수를 써서 1.7억쯤 벌어졌다.
+
+    이 서비스는 **지금 나와 있는 매물을 보는 사람**이 주 사용자라 계약일이 미래인
+    것이 정상이다. 막는 대신 시세 전망과 **같은 연장 지수**를 쓴다. 그러면 두 탭이
+    같은 달에 같은 값을 낸다.
+
+    돌려주는 두 번째 값은 마지막 달로부터 몇 달 뒤인지(0 이면 과거·현재)다.
+    """
+    forecaster = getattr(request.app.state, "forecaster", None)
+    if forecaster is None:
+        return model.predict(frame), 0
+    asked = pd.Period(pd.Timestamp(frame[S.CONTRACT_DATE].iloc[0]), freq="M")
+    horizon = int((asked - forecaster.last_month).n)
+    if horizon <= 0:
+        return model.predict(frame), 0
+    try:
+        extended = forecaster.extend(min(horizon, MAX_HORIZON))
+    except (ForecastError, ValueError):
+        return model.predict(frame), horizon
+    return model.predict_with_market(frame, extended), horizon
+
+
+def _horizon_warning(horizon: int, request: Request) -> list[str]:
+    """미래 계약일이면 그 값이 전망에 기대고 있다는 것을 밝힌다."""
+    if horizon <= 0:
+        return []
+    forecaster = getattr(request.app.state, "forecaster", None)
+    last = f"{forecaster.last_month} " if forecaster is not None else ""
+    if horizon > MAX_HORIZON:
+        return [
+            f"계약일이 실거래 집계({last.strip()}) 보다 {horizon}개월 뒤입니다. "
+            f"내다볼 수 있는 한계는 {MAX_HORIZON}개월이라 그 시점 값으로 계산했습니다."
+        ]
+    return [
+        f"실거래 집계는 {last}까지입니다. 그 이후 시세는 전망치이므로 "
+        f"실제 거래로 확인된 값이 아닙니다 ({horizon}개월 뒤)."
+    ]
 
 
 def _not_ready(message: str) -> HTTPException:
@@ -501,13 +550,14 @@ def create_app(
     def predict_price(body: PricePredictionRequest, request: Request) -> PricePredictionResponse:
         model = _price_model(request)
         frame = _feature_frame(_autofill(body, request), request)
-        predictions = model.predict(frame)
+        predictions, horizon = _predict_price_at_date(model, frame, request)
         if getattr(predictions, "shape", None) != (1,):
             raise RuntimeError("Price predictions must have shape (1,)")
         pred = float(predictions[0])
         if not math.isfinite(pred):
             raise RuntimeError("Price prediction must be finite")
         warnings = _location_warnings(body, request.app.state.complex_directory)
+        warnings += _horizon_warning(horizon, request)
         warnings += out_of_range_warnings(model, frame)
         if pred <= 0:
             warnings.append(
@@ -534,7 +584,14 @@ def create_app(
         if forecaster is None:
             raise _not_ready("시세 예측기가 준비되지 않았습니다 (가격 모델을 다시 학습하세요).")
 
-        features = _autofill(S.ApartmentFeatures(**body.model_dump(exclude={"months"})), request)
+        # 전망은 '지금(=실거래 마지막 달)부터 앞으로' 를 보는 것이라 사용자가 넣은
+        # 계약일과 무관해야 한다. 그런데 계약일은 규제·기준금리 자동입력과 단지
+        # 조회표 낡음(prev_level_gap)의 기준이라, 그냥 두면 2020년 계약일로 전망을
+        # 돌리면 2020년 규제 상태가 12개월치 전망 전체에 박혔다. 기준월로 고정해서
+        # 그 통로를 끊는다.
+        raw = S.ApartmentFeatures(**body.model_dump(exclude={"months"}))
+        base_day = (forecaster.last_month.to_timestamp() + pd.offsets.MonthEnd(0)).date()
+        features = _autofill(raw.model_copy(update={"contract_date": base_day}), request)
         frame = _feature_frame(features, request)
         try:
             points = forecast_prices(model, frame, forecaster, months=body.months)
@@ -605,7 +662,13 @@ def create_app(
         reference = gap = None
         price_model = request.app.state.price_model
         if price_model is not None and price_model.is_fitted:
-            reference = round(float(price_model.predict(_feature_frame(features, request))[0]))
+            # 기준가도 가격 예측과 같은 경로로 낸다. 계약일이 미래면 연장 지수를
+            # 쓴다 — 두 탭이 같은 조건에서 다른 기준가를 내면 설명할 수가 없다.
+            ref_pred, ref_horizon = _predict_price_at_date(
+                price_model, _feature_frame(features, request), request
+            )
+            reference = round(float(ref_pred[0]))
+            warnings += _horizon_warning(ref_horizon, request)
             if reference > 0:
                 gap = (body.price_krw - reference) / reference * 100.0
         else:

@@ -58,6 +58,13 @@ MAX_NAME_LENGTH = 60  # 동명·단지 일련번호 등 짧은 문자열 입력 
 MIN_CONTRACT_DATE = date(2006, 1, 1)
 MAX_CONTRACT_DATE_YEARS_AHEAD = 1
 
+# 위 값은 **원본 데이터가 존재하는 범위**다. 아래는 **예측을 물어볼 수 있는 범위**로,
+# 훨씬 좁다. 우리 시장지수는 2021-02 부터 있고, 그보다 앞 날짜는 지수를 못 찾아
+# 전역 평균 상수로 조용히 떨어진다 (MarketIndex.transform). 2006년을 넣으면 오류도
+# 없이 15억 같은 근거 없는 숫자가 나왔다. 단지 조회표 낡음(prev_level_gap)도
+# -79 처럼 말이 안 되는 값이 들어간다. 근거 없는 답을 내느니 막는다.
+MIN_QUERY_CONTRACT_DATE = date(2021, 2, 1)
+
 # 금액 단위: 국토교통부 원본은 '만원' 단위 → 내부는 '원(KRW)' 정수
 MANWON_TO_KRW = 10_000
 
@@ -575,10 +582,10 @@ class ApartmentFeatures(BaseModel):
     @classmethod
     def _check_contract_date(cls, v: date) -> date:
         limit = date.today().replace(year=date.today().year + MAX_CONTRACT_DATE_YEARS_AHEAD)
-        if v < MIN_CONTRACT_DATE:
+        if v < MIN_QUERY_CONTRACT_DATE:
             raise ValueError(
-                f"{MIN_CONTRACT_DATE.isoformat()} 이후여야 합니다 "
-                f"(실거래가 공개 시작): {v.isoformat()}"
+                f"{MIN_QUERY_CONTRACT_DATE.isoformat()} 이후여야 합니다 "
+                f"(그 전은 시세 자료가 없어 예측 근거가 없습니다): {v.isoformat()}"
             )
         if v > limit:
             raise ValueError(
