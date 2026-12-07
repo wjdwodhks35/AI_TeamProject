@@ -51,7 +51,7 @@ import pandas as pd
 from apartment_ml import schemas as S
 from apartment_ml.models.market_index import MarketIndex
 
-LEVEL_FORMAT = 1
+LEVEL_FORMAT = 2
 
 # 전용면적을 1㎡ 단위로 묶는다. 84.97 과 84.9 는 같은 평형이고, 더 잘게 쪼개면 묶음당
 # 거래가 너무 적어져 수준 추정이 흔들린다.
@@ -153,6 +153,67 @@ class ComplexLevel:
         return out
 
     # -- 서빙용 -------------------------------------------------------------
+    def _series(self) -> dict[tuple[str, float], tuple[list[pd.Period], list[float]]]:
+        """(단지, 평형) 마다 관측된 달과 수준을 시간순으로. 조회할 때 한 번 만든다."""
+        cached = getattr(self, "_series_cache", None)
+        if cached is not None:
+            return cached
+        out: dict[tuple[str, float], tuple[list[pd.Period], list[float]]] = {}
+        if not self._monthly.empty:
+            for (cid, area), g in self._monthly.groupby(["complex_id", "area"], sort=False):
+                out[(str(cid), float(area))] = (
+                    list(g["ym"]),
+                    [float(v) for v in g["level"]],
+                )
+        self._series_cache = out
+        return out
+
+    def as_of(self, complex_id: str, area_m2: float, month: pd.Period) -> dict[str, float] | None:
+        """그 단지·평형의 **``month`` 직전** 수준. 학습의 :meth:`attach` 와 같은 규칙이다.
+
+        왜 '직전' 인가. 학습에서는 각 거래에 **그 달 이전** 수준만 붙였고, 그래서
+        ``prev_level_gap`` 이 항상 양수(1~61)였다. 서빙이 늘 '마지막 관측' 을 쓰면
+        과거 거래를 물어볼 때 **거래 이후에 측정된 수준**이 붙는다. 2021-02 거래에
+        2026-08 수준이 붙어 gap 이 -66 이 되는 식이다. 학습에서 본 적 없는 값인 데다,
+        그 시점에 알 수 없었던 정보를 쓰는 것이라 정보 누출이기도 하다.
+
+        ``month`` 가 마지막 관측보다 뒤면(지금·미래를 묻는 보통의 경우) 마지막 관측을
+        쓴다 — :meth:`latest` 와 같다. 상대값이라 몇 달 묵어도 수준 자체는 유효하다.
+
+        월별 이력이 없는 옛 저장본에서는 ``None`` 을 돌려주고, 부르는 쪽이
+        :meth:`latest` 로 떨어진다.
+        """
+        series = self._series()
+        if not series:
+            return None
+        key = self._nearest_key(series, str(complex_id), float(area_m2))
+        if key is None:
+            return None
+        months, levels = series[key]
+        # month 보다 **앞선** 관측만 쓴다. 전부 앞서면 마지막 관측이 그대로 쓰인다.
+        cut = sum(1 for m in months if m < month)
+        if cut == 0:
+            return None
+        head = max(0, cut - ROLLING_MONTHS)
+        return {
+            "level": levels[cut - 1],
+            "level3": float(np.mean(levels[head:cut])),
+            "month": str(months[cut - 1]),
+        }
+
+    @staticmethod
+    def _nearest_key(table: dict, cid: str, asked: float) -> tuple[str, float] | None:
+        """정확히 같은 평형, 없으면 1㎡ 안쪽에서 가장 가까운 평형."""
+        exact = (cid, _area_key(asked))
+        if exact in table:
+            return exact
+        near = [
+            (abs(area - asked), (key_cid, area))
+            for (key_cid, area) in table
+            if key_cid == cid and abs(area - asked) <= 1.0
+        ]
+        return min(near)[1] if near else None
+
     def latest(self, complex_id: str, area_m2: float) -> dict[str, float] | None:
         """그 단지·평형의 **가장 최근** 수준. 없으면 None.
 
@@ -185,7 +246,16 @@ class ComplexLevel:
         for _, row in df.iterrows():
             found = None
             if pd.notna(row.get(S.COMPLEX_ID)) and pd.notna(row.get(S.AREA_M2)):
-                found = self.latest(str(row[S.COMPLEX_ID]), float(row[S.AREA_M2]))
+                cid, area = str(row[S.COMPLEX_ID]), float(row[S.AREA_M2])
+                asked_month = pd.Period(pd.Timestamp(row[S.CONTRACT_DATE]), freq="M")
+                if self._series():
+                    # 계약 월 직전 수준. 그보다 앞선 관측이 하나도 없으면(조회표가
+                    # 시작하기 전 날짜) 비워 둔다 — 여기서 마지막 관측으로 떨어지면
+                    # 거래 이후에 측정된 값을 쓰게 되고, 그게 고치려던 문제다.
+                    found = self.as_of(cid, area, asked_month)
+                else:
+                    # 월별 이력이 없는 옛 조회표. 요약표로만 답한다.
+                    found = self.latest(cid, area)
             if found is None:
                 levels.append(np.nan)
                 levels3.append(np.nan)
@@ -209,13 +279,27 @@ class ComplexLevel:
         return len(self._latest_table)
 
     def save(self, path: str | Path) -> Path:
-        """**서빙 요약표만** 저장한다 — (단지, 평형) 마다 마지막 수준 한 줄.
+        """요약표 + **월별 이력**을 저장한다.
 
-        월별 전체 이력은 학습할 때 데이터셋에서 다시 만들면 되므로 담지 않는다.
-        전체를 담으면 7.2MB, 요약만 담으면 1MB 남짓이다.
+        전에는 요약(마지막 한 줄)만 담았다. 1MB 대 7.2MB 라서 그랬는데, 그러면 과거
+        날짜를 물어볼 때 거래 이후에 측정된 수준이 붙는다 (:meth:`as_of` 참고).
+        서빙 표본의 68%가 그랬고 ``prev_level_gap`` 이 학습 범위 [1, 61] 밖인
+        음수로 들어갔다. 파일 몇 MB 가 그보다 싸다.
         """
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
+        history: list[dict[str, Any]] = []
+        if not self._monthly.empty:
+            for (cid, area), g in self._monthly.groupby(["complex_id", "area"], sort=False):
+                history.append(
+                    {
+                        "complex_id": str(cid),
+                        "area": float(area),
+                        "months": [str(m) for m in g["ym"]],
+                        # 소수 6자리면 충분하다 (상대 로그 수준). 파일이 눈에 띄게 준다.
+                        "levels": [round(float(v), 6) for v in g["level"]],
+                    }
+                )
         payload: dict[str, Any] = {
             "format": LEVEL_FORMAT,
             "n_groups": len(self._latest_table),
@@ -223,6 +307,7 @@ class ComplexLevel:
                 {"complex_id": cid, "area": area, **value}
                 for (cid, area), value in self._latest_table.items()
             ],
+            "history": history,
         }
         target.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), "utf-8")
         return target
@@ -247,8 +332,24 @@ class ComplexLevel:
             }
             for r in payload["rows"]
         }
-        # 저장본에는 월별 이력이 없다. 서빙에는 요약표만 있으면 되고, 학습은 build() 로
-        # 데이터셋에서 다시 만든다.
-        empty = pd.DataFrame({"complex_id": [], "area": [], "ym": [], "level": []})
-        empty["ym"] = pd.PeriodIndex([], freq="M")
-        return cls(empty, latest=latest)
+        # 월별 이력이 있으면 복원한다. 과거 날짜 조회가 이것에 달려 있다 (as_of).
+        # 없는 저장본이면 빈 프레임이 되고, 서빙은 요약표(latest)로만 답한다.
+        cid_col: list[str] = []
+        area_col: list[float] = []
+        ym_col: list[str] = []
+        level_col: list[float] = []
+        for entry in payload.get("history", []):
+            n = len(entry["months"])
+            cid_col += [str(entry["complex_id"])] * n
+            area_col += [float(entry["area"])] * n
+            ym_col += [str(m) for m in entry["months"]]
+            level_col += [float(v) for v in entry["levels"]]
+        monthly = pd.DataFrame(
+            {
+                "complex_id": pd.Series(cid_col, dtype="string"),
+                "area": pd.Series(area_col, dtype="float64"),
+                "ym": pd.PeriodIndex(ym_col, freq="M") if ym_col else pd.PeriodIndex([], freq="M"),
+                "level": pd.Series(level_col, dtype="float64"),
+            }
+        )
+        return cls(monthly, latest=latest)

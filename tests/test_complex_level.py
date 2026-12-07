@@ -258,3 +258,79 @@ def test_build_rejects_frame_without_usable_prices():
     df[S.REGRESSION_TARGET] = np.nan
     with pytest.raises(ComplexLevelError, match="유효한 거래"):
         ComplexLevel.build(df, FlatMarket())
+
+
+# -- 과거 날짜 조회 -----------------------------------------------------------
+
+
+def test_serving_uses_the_reading_before_the_contract_month():
+    """서빙도 학습과 같이 '계약 월 직전' 을 본다.
+
+    전에는 날짜와 무관하게 마지막 관측을 썼다. 그래서 과거 거래를 물어보면 거래
+    이후에 측정된 수준이 붙고 prev_level_gap 이 음수가 됐다 — 학습에서는 항상
+    양수(1~61)였던 값이라 모델이 본 적 없는 입력이고, 그 시점에 알 수 없었던
+    정보를 쓰는 것이라 누출이기도 하다. 서빙 표본의 68%가 그랬다.
+    """
+    table = ComplexLevel.build(
+        deals(
+            [
+                ("2021-03-10", "A", 84.0, 840_000_000),
+                ("2023-05-10", "A", 84.0, 1_050_000_000),
+                ("2026-08-10", "A", 84.0, 1_260_000_000),
+            ]
+        ),
+        FlatMarket(),
+    )
+
+    def gap_and_month(contract: str) -> tuple[float, str]:
+        frame = pd.DataFrame(
+            {
+                S.CONTRACT_DATE: pd.to_datetime([contract]),
+                S.COMPLEX_ID: ["A"],
+                S.AREA_M2: [84.0],
+            }
+        )
+        out = table.attach_for_serving(frame)
+        return float(out[S.PREV_LEVEL_GAP].iat[0]), str(out[S.PREV_LEVEL].iat[0])
+
+    # 2023-06 거래는 2023-05 를 참조해야 한다 (2026-08 이 아니라)
+    gap, level = gap_and_month("2023-06-15")
+    assert gap == 1
+    assert level == str(level_of(1_050_000_000, 84.0))
+
+    # 지금·미래를 물으면 마지막 관측을 쓴다 — 종전과 같다
+    assert gap_and_month("2026-09-15")[0] == 1
+    assert gap_and_month("2027-08-15")[0] == 12
+
+    # 어느 관측보다도 앞선 날짜면 비워 둔다. 여기서 마지막 관측으로 떨어지면
+    # 거래 이후 정보를 쓰게 된다.
+    frame = pd.DataFrame(
+        {
+            S.CONTRACT_DATE: pd.to_datetime(["2021-01-15"]),
+            S.COMPLEX_ID: ["A"],
+            S.AREA_M2: [84.0],
+        }
+    )
+    out = table.attach_for_serving(frame)
+    assert pd.isna(out[S.PREV_LEVEL].iat[0])
+    assert pd.isna(out[S.PREV_LEVEL_GAP].iat[0])
+
+
+def test_save_load_keeps_monthly_history(tmp_path):
+    """과거 날짜 조회가 월별 이력에 달려 있으므로 저장본에 들어가야 한다."""
+    table = ComplexLevel.build(
+        deals(
+            [
+                ("2021-03-10", "A", 84.0, 840_000_000),
+                ("2023-05-10", "A", 84.0, 1_050_000_000),
+                ("2026-08-10", "A", 84.0, 1_260_000_000),
+            ]
+        ),
+        FlatMarket(),
+    )
+    back = ComplexLevel.load(table.save(tmp_path / "level.json"))
+
+    hit = back.as_of("A", 84.0, pd.Period("2023-06", freq="M"))
+    assert hit is not None and hit["month"] == "2023-05"
+    assert back.as_of("A", 84.0, pd.Period("2021-01", freq="M")) is None
+    assert back.latest("A", 84.0)["month"] == "2026-08"
