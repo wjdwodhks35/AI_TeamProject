@@ -181,7 +181,9 @@ function collectFeatures() {
   // 평형 중앙값 조회' 보다도 나쁘다. 쓸 수 없는 답을 내주느니 고르게 한다.
   const complexId = $("complex_id").value;
   const dong = $("dong").value;
-  if (!complexId) errors.complex_id = district ? "단지를 선택하세요." : "자치구를 먼저 선택하세요.";
+  // 자치구가 비었으면 자치구 오류만 낸다. 둘 다 내면 "자치구를 선택하세요" 와
+  // "자치구를 먼저 선택하세요" 가 같이 떠서 서로 다른 문제처럼 보였다.
+  if (!complexId && district) errors.complex_id = "단지를 선택하세요.";
   else features.complex_id = complexId;
   if (dong) features.dong = dong;
 
@@ -674,6 +676,7 @@ async function handleRun(name, button) {
   if (Object.keys(errors).length > 0) {
     showFieldErrors(errors);
     container.innerHTML = `<div class="box bad"><h3>입력값 확인 필요</h3><p>표시된 항목을 채운 뒤 다시 실행하세요.</p></div>`;
+    scrollToFirstError(errors);
     return;
   }
 
@@ -1254,6 +1257,43 @@ function setupClearErrorOnEdit() {
   });
 }
 
+/**
+ * 첫 번째 오류 칸으로 화면을 옮긴다.
+ *
+ * '입력값 확인 필요' 박스는 탭 아래라 보이는데, 정작 비어 있는 칸은 위에 있어서
+ * 안 보였다. 자치구를 안 고르고 실행하면 그 오류가 화면 위로 60px 벗어나 있었다.
+ */
+function scrollToFirstError(errors) {
+  for (const field of Object.keys(errors)) {
+    const error = document.querySelector(`[data-error-for="${field}"]`);
+    if (!error || !error.textContent.trim()) continue;
+    (error.closest(".field") ?? error).scrollIntoView({ behavior: "smooth", block: "center" });
+    const input = $(field);
+    if (input && !input.hidden && input.type !== "hidden") input.focus({ preventScroll: true });
+    return;
+  }
+}
+
+/**
+ * 숫자 칸에서 Enter 를 치면 지금 보고 있는 탭을 실행한다.
+ *
+ * 폼에 submit 이 없어서 Enter 가 아무 일도 하지 않았다. 단지 콤보가 열려 있을 때는
+ * 콤보가 먼저 Enter 를 먹고 preventDefault 하므로 (목록에서 고르는 동작), 여기서는
+ * 넘긴다.
+ */
+function setupEnterToRun() {
+  const form = $("feature-form");
+  if (!form) return;
+  form.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.defaultPrevented) return;
+    const target = event.target;
+    if (target.tagName === "TEXTAREA" || target.tagName === "BUTTON") return;
+    if (target.closest?.(".result")) return;
+    event.preventDefault();
+    document.querySelector(".panel:not([hidden]) .run")?.click();
+  });
+}
+
 const RESULT_IDS = ["result-price", "result-anomaly", "result-forecast"];
 
 /**
@@ -1305,6 +1345,7 @@ districtMap = setupDistrictMap($("district-map"), $("district"), $("dong"));
 setupTabs();
 setupPriceHint();
 setupClearErrorOnEdit();
+setupEnterToRun();
 setupClearResultsOnEdit();
 setupContractDateRange();
 setupMock();
