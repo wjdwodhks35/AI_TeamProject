@@ -406,13 +406,61 @@ main {
   display: grid;
   /* 왼쪽이 넓은 것은 그 안에서 지도와 입력이 다시 둘로 나뉘기 때문이다. */
   grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
-  gap: 2rem;
-  align-items: start;
+  /* 간격 대신 선으로 나눈다. 색을 안 쓰는 화면이라 두 칸이 그냥 붙어 보였다. */
+  gap: 0;
+  /* start 로 두면 짧은 쪽이 제 내용 높이에서 끝나 선이 중간에 잘린다. */
+  align-items: stretch;
 }
 
 .col-input,
 .col-output {
   min-width: 0;
+}
+
+.col-input {
+  padding-right: 2.5rem;
+}
+
+.col-output {
+  display: flex;
+  flex-direction: column;
+  padding-left: 2.5rem;
+  border-left: 1px solid var(--line);
+}
+
+/* 결과가 남은 높이를 받는다 — 빈 상태에서도 오른쪽 칸이 왼쪽만큼 서 있어야
+   한 쪽만 비어 보이지 않는다. */
+.col-output .panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.col-output .result {
+  flex: 1;
+}
+
+/* 세로 flex 안에서는 버튼이 칸 너비만큼 늘어나 검은 띠가 된다 */
+.col-output .panel > .run,
+.col-output .panel > .field-grid {
+  align-self: flex-start;
+}
+
+/* 아직 실행하지 않은 상태. 빈 칸으로 두면 고장난 것처럼 보이므로 무엇을 누르면
+   무엇이 나오는지 적는다. */
+.result:empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line);
+  color: var(--muted);
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.result:empty::before {
+  content: attr(data-empty);
+  max-width: 22rem;
 }
 
 /* 결과 칸 머리의 탭 띠. 좁은 화면에서만 화면 아래 고정으로 바뀐다. */
@@ -457,8 +505,22 @@ main {
 @media (max-width: 1080px) {
   main {
     grid-template-columns: 1fr;
-    gap: 0;
     padding-bottom: 5rem;
+  }
+
+  .col-input {
+    padding-right: 0;
+  }
+
+  .col-output {
+    display: block;
+    padding-left: 0;
+    border-left: none;
+  }
+
+  /* 한 단일 때는 결과가 입력 아래로 내려가므로 높이를 늘릴 이유가 없다 */
+  .result:empty {
+    display: none;
   }
 
   #action-bar {

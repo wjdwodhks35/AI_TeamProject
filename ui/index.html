@@ -158,7 +158,8 @@
 
       <section id="panel-price" class="panel" role="tabpanel" aria-labelledby="tab-price">
         <button type="button" class="run" data-run="price">예상가격 계산</button>
-        <div class="result" id="result-price"></div>
+        <div class="result" id="result-price"
+          data-empty="단지와 조건을 고르고 '예상가격 계산' 을 누르면 이 자리에 예상 거래가격과 오차 범위가 나옵니다."></div>
       </section>
 
       <section id="panel-anomaly" class="panel" role="tabpanel" aria-labelledby="tab-anomaly" hidden>
@@ -179,7 +180,8 @@
           </div>
         </div>
         <button type="button" class="run" data-run="anomaly">의심 여부 판정</button>
-        <div class="result" id="result-anomaly"></div>
+        <div class="result" id="result-anomaly"
+          data-empty="거래가격까지 넣고 '의심 여부 판정' 을 누르면 기준가격과 그 대비 격차, 판정 근거가 나옵니다."></div>
       </section>
 
 
@@ -195,7 +197,8 @@
           </div>
         </div>
         <button type="button" class="run" data-run="forecast">시세 전망 보기</button>
-        <div class="result" id="result-forecast"></div>
+        <div class="result" id="result-forecast"
+          data-empty="'시세 전망 보기' 를 누르면 이 자리에 월별 예상 가격 그래프와 기준금리별 비교가 나옵니다."></div>
       </section>
       </div>
     </main>
