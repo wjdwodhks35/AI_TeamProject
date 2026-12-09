@@ -3,7 +3,6 @@
 import {
   ApiError,
   SEOUL_DISTRICTS,
-  getHealth,
   forecastPrice,
   getDefaults,
   getLocations,
@@ -714,25 +713,6 @@ async function handleRun(name, button) {
   }
 }
 
-// ---------------------------------------------------------------- 서버 상태
-
-async function refreshHealth() {
-  const el = $("health-text");
-  el.className = "health";
-  el.textContent = "서버 상태 확인 중…";
-
-  try {
-    const health = await getHealth();
-    const price = health.models?.price;
-    const anomaly = health.models?.anomaly;
-    el.textContent = `서버 v${health.version} · 가격모델 ${price ? "준비됨" : "미준비"} · 이상거래모델 ${anomaly ? "준비됨" : "미준비"}`;
-    el.classList.add(price && anomaly ? "ok" : "warn");
-  } catch (error) {
-    el.textContent = error instanceof ApiError ? error.message : "서버 상태를 확인할 수 없습니다.";
-    el.classList.add("bad");
-  }
-}
-
 // ---------------------------------------------------------------- 초기화
 
 function setupDistricts() {
@@ -1346,45 +1326,6 @@ function setupRunBar() {
   sync();
 }
 
-/**
- * 지도 접기.
- *
- * 지도는 697px 로 화면의 절반을 차지하는데, 자치구·동을 고르고 나면 할 일이 없다.
- * 접으면 문서가 1,398px 에서 한 화면 안으로 줄어, 입력을 바꿔 가며 결과를 같이
- * 볼 수 있다. 동을 고르면 저절로 접히고, 버튼을 누르면 다시 펼쳐진다.
- */
-function setupMapCollapse() {
-  const side = document.querySelector(".district-picker");
-  const toggle = $("map-toggle");
-  const where = $("map-toggle-where");
-  if (!side || !toggle || !where) return;
-
-  const setOpen = (open) => {
-    side.classList.toggle("collapsed", !open);
-    toggle.setAttribute("aria-expanded", String(open));
-  };
-
-  toggle.addEventListener("click", () => {
-    setOpen(side.classList.contains("collapsed"));
-  });
-
-  // 고른 곳을 버튼에 적어 둔다 — 접힌 상태에서 어디를 골랐는지 보여야 한다.
-  const label = () => {
-    const gu = $("district").value;
-    const dong = $("dong").value;
-    where.textContent = gu ? (dong ? `${gu} · ${dong}` : gu) : "지도에서 고르기";
-  };
-  $("district").addEventListener("change", () => {
-    label();
-    setOpen(true); // 자치구를 바꾸면 동을 골라야 하므로 다시 펼친다
-  });
-  $("dong").addEventListener("change", () => {
-    label();
-    if ($("dong").value) setOpen(false);
-  });
-  label();
-}
-
 const RESULT_IDS = ["result-price", "result-anomaly", "result-forecast"];
 
 /**
@@ -1437,12 +1378,9 @@ setupTabs();
 setupPriceHint();
 setupClearErrorOnEdit();
 setupEnterToRun();
-setupMapCollapse();
 setupRunBar();
 setupClearResultsOnEdit();
 setupContractDateRange();
 setupMock();
 setupRunButtons();
-$("health-refresh").addEventListener("click", refreshHealth);
-refreshHealth();
 applyDefaults();

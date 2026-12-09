@@ -135,11 +135,6 @@ export function forecastPrice(features, months = 12) {
   return request("/forecast/price", { method: "POST", body: { ...features, months } });
 }
 
-/** GET /health — 서버 버전과 모델별 준비 여부 */
-export function getHealth() {
-  return request("/health");
-}
-
 /**
  * POST /predict/price — 거래 조건만 보낸다. 실제 거래가격을 넣으면 422 가 된다.
  *
