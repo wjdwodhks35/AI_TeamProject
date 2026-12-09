@@ -417,22 +417,70 @@ button.ghost {
 /* 진짜 실행 버튼이 화면 밖일 때만 나타나는 바. 긴 결과(24개월 표)를 읽다가 다시
    실행하려면 1,000px 가까이 거슬러 올라가야 했다. position:sticky 로는 안 된다 —
    버튼이 결과보다 DOM 상 위에 있어서 아래로 스크롤하면 그냥 벗어난다. */
-#run-bar {
+#action-bar {
   position: fixed;
   left: 0;
   right: 0;
   bottom: 0;
   z-index: 20;
   display: flex;
-  justify-content: center;
-  padding: 0.6rem 1rem;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.5rem 1.5rem;
   background: #fff;
   border-top: 1px solid var(--line);
 }
 
-#run-bar button {
-  width: 100%;
-  max-width: 28rem;
+#action-bar .tabs {
+  margin: 0;
+  border-bottom: none;
+  flex: 1;
+}
+
+/* 탭 선택 표시는 원래 위쪽 띠용(아래가 열린 상자)이라 바닥에서는 거꾸로 보인다.
+   여기서는 고른 탭 위에 선을 긋는다. */
+#action-bar [role="tab"] {
+  border: none;
+  border-top: 2px solid transparent;
+  margin: 0;
+  padding: 0.45rem 1rem;
+}
+
+#action-bar [role="tab"][aria-selected="true"] {
+  background: none;
+  border-top-color: var(--text);
+}
+
+#action-bar #run-bar-btn {
+  min-width: 11rem;
+}
+
+/* 바에 실행 버튼이 있으므로 패널 안의 버튼은 숨긴다 */
+.panel .run {
+  display: none;
+}
+
+/* 바가 화면 아래를 덮으므로 본문 끝에 그만큼 여백 */
+main {
+  padding-bottom: 5rem;
+}
+
+/* 좁은 화면에서는 탭과 버튼을 위아래로 */
+@media (max-width: 560px) {
+  #action-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+  }
+
+  #action-bar .tabs {
+    justify-content: space-between;
+  }
+
+  #action-bar #run-bar-btn {
+    width: 100%;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

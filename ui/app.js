@@ -1319,28 +1319,17 @@ function setupEnterToRun() {
  * 공간을 늘 먹으므로, 필요할 때만 보이게 한다.
  */
 function setupRunBar() {
-  const bar = $("run-bar");
+  const bar = $("action-bar");
   const proxy = $("run-bar-btn");
-  if (!bar || !proxy || typeof IntersectionObserver !== "function") return;
+  if (!bar || !proxy) return;
 
   let watched = null;
-  const observer = new IntersectionObserver(
-    ([entry]) => {
-      bar.hidden = entry.isIntersecting;
-    },
-    { threshold: 1 },
-  );
 
   const sync = () => {
     const real = document.querySelector(".panel:not([hidden]) .run");
-    if (watched) observer.unobserve(watched);
     watched = real;
-    if (!watched) {
-      bar.hidden = true;
-      return;
-    }
+    if (!watched) return;
     proxy.textContent = watched.textContent;
-    observer.observe(watched);
   };
 
   proxy.addEventListener("click", () => watched?.click());

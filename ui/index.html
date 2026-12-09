@@ -137,17 +137,6 @@
 
       </form>
 
-      <div class="tabs" role="tablist" aria-label="기능 선택">
-        <button type="button" role="tab" id="tab-price" data-tab="price" aria-selected="true" aria-controls="panel-price">
-          가격 예측
-        </button>
-        <button type="button" role="tab" id="tab-anomaly" data-tab="anomaly" aria-selected="false" aria-controls="panel-anomaly">
-          이상거래 의심
-        </button>
-        <button type="button" role="tab" id="tab-forecast" data-tab="forecast" aria-selected="false" aria-controls="panel-forecast">
-          시세 전망
-        </button>
-      </div>
 
       <section id="panel-price" class="panel" role="tabpanel" aria-labelledby="tab-price">
         <button type="button" class="run" data-run="price">예상가격 계산</button>
@@ -194,7 +183,18 @@
 
     <!-- 실행 버튼이 화면 밖으로 나갔을 때만 뜬다. 항상 떠 있으면 폼 위쪽을 채우는
          동안 누를 수도 없는 버튼이 계속 자리를 먹는다. -->
-    <div id="run-bar" hidden>
+    <div id="action-bar">
+      <div class="tabs" role="tablist" aria-label="기능 선택">
+        <button type="button" role="tab" id="tab-price" data-tab="price" aria-selected="true" aria-controls="panel-price">
+          가격 예측
+        </button>
+        <button type="button" role="tab" id="tab-anomaly" data-tab="anomaly" aria-selected="false" aria-controls="panel-anomaly">
+          이상거래 의심
+        </button>
+        <button type="button" role="tab" id="tab-forecast" data-tab="forecast" aria-selected="false" aria-controls="panel-forecast">
+          시세 전망
+        </button>
+      </div>
       <button type="button" id="run-bar-btn"></button>
     </div>
 
