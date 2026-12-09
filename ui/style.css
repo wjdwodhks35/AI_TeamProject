@@ -410,6 +410,13 @@ button.ghost {
   padding: 1.25rem 0;
 }
 
+/* 예상가격 바로 아래 오차 범위 한 줄. 큰 숫자에 묻히지 않을 만큼만 작게. */
+.range {
+  margin: 0.15rem 0 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
 .run {
   margin-top: 1rem;
 }

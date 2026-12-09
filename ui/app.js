@@ -43,15 +43,21 @@ let districtMap = null;
 let marketLastMonth = null;
 
 /**
- * 배포된 회귀 모델의 test 구간 평균오차(MAE). 큰 숫자 하나만 띄우면 그 값이 정확한
- * 것처럼 보여서 같이 보여준다. **모델을 다시 학습하면 이 값도 고쳐야 한다** —
- * 출처는 docs/MODEL_PLAN.md 1장의 배포본 행이다.
+ * 배포본의 test MAPE. 오차 범위는 이 비율로 잡는다. 큰 숫자 하나만 띄우면 그 값이
+ * 만원 단위까지 맞는 것처럼 보이므로 범위를 같이 보여준다.
+ * **모델을 다시 학습하면 이 값도 고쳐야 한다.**
  *
- * 학습 로그에 찍히는 0.97억이 아니라 1.13억을 쓴다. 0.97억은 단지 수준 조회표가 바로
- * 직전 달까지 있을 때의 값이고, 운영에서는 조회표가 몇 달 묵은 채로 답한다. 사용자가
- * 실제로 받는 오차는 뒤쪽이다 (docs/MODEL_PLAN.md §5 '조회표가 묵으면').
+ * MAE(1.13억)를 그대로 쓰면 안 된다. 그건 **싼 아파트까지 섞은 전체 평균**이고
+ * (test 가격대 5분위 평균 4.3 / 6.9 / 9.3 / … / 26억), 로그 가격으로 학습해서
+ * 오차가 가격에 비례한다. 24억짜리에 ±1.13억을 붙이면 실제보다 작게 말하는
+ * 것이고, 4억짜리에 붙이면 터무니없이 크게 말하는 것이다. 비율로 잡아야 양쪽이
+ * 맞는다. 출처는 docs/MODEL_PLAN.md §1.3 배포본 행 (MAE 1.13억 / MAPE 8.7%).
+ *
+ * 조회표 시차가 1~2달이면 5.9% 까지 내려간다 (같은 문서 §1.4). 지금 8.7% 인 것은
+ * 시차 중앙값이 4달이기 때문이고, 국토부 데이터를 최근까지 받아
+ * scripts/rebuild_complex_level.py 를 돌리면 줄어든다.
  */
-const MODEL_MAE_KRW = 113_000_000;
+const MODEL_MAPE = 0.087;
 
 const AREA_HINT = "10 ~ 400";
 const FLOOR_HINT = "-5 ~ 100";
@@ -354,10 +360,9 @@ function renderPrice(container, data) {
   container.innerHTML = `<div class="box">
       <h3>예상 거래가격</h3>
       <p class="headline">${escapeHtml(formatKrw(data.predicted_price_krw))}</p>
-      <p class="hint">
-        이 모델은 실제 거래가격을 평균
-        ±${escapeHtml((MODEL_MAE_KRW / 100_000_000).toFixed(2))}억 차이로 맞힙니다.
-        한 건의 정답이 아니라 추정 범위로 보세요.
+      <p class="range">
+        ${escapeHtml(formatKrw(data.predicted_price_krw * (1 - MODEL_MAPE)))}
+        ~ ${escapeHtml(formatKrw(data.predicted_price_krw * (1 + MODEL_MAPE)))}
       </p>
       ${warningList(data.warnings)}
     </div>`;
