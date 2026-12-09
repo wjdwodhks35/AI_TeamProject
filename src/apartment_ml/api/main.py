@@ -676,12 +676,12 @@ def create_app(
 
         # 규칙 판정을 같이 낸다. 모델의 레이블은 '기준가에서 벗어난 거래' 인데 분류
         # 입력에 기준가가 없어서 모델이 규칙을 복원하지 못한다. 기준가는 응답에 이미
-        # 있으므로 규칙을 그대로 적용하면 된다. test F1 모델 0.129 vs 규칙 0.270.
+        # 있으므로 규칙을 그대로 적용하면 된다. test F1 모델 0.113 vs 규칙 0.297.
         verdict = rule_verdict(gap, body.is_direct_deal)
         if verdict.level is not RuleLevel.NORMAL and not (score >= threshold):
             warnings.append(
                 "규칙과 모델의 판정이 다릅니다. 측정상 규칙이 더 정확하므로 "
-                "(F1 0.270 vs 0.129) 규칙 판정을 먼저 보세요."
+                "(F1 0.297 vs 0.113) 규칙 판정을 먼저 보세요."
             )
         return AnomalyPredictionResponse(
             is_suspicious=score >= threshold,
