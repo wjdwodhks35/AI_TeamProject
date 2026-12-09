@@ -28,6 +28,14 @@
 
         <div class="district-picker">
           <div class="district-side">
+            <!-- 지도는 자치구·동을 고르는 동안에만 필요하다. 다 고르고 나면 697px 를
+                 차지한 채 할 일이 없어서 입력과 결과가 한 화면에 안 들어왔다.
+                 접으면 고른 곳을 적은 줄만 남는다. -->
+            <button type="button" class="map-toggle" id="map-toggle" aria-expanded="true"
+              aria-controls="district-map">
+              <span id="map-toggle-where">지도에서 고르기</span>
+              <span class="map-toggle-mark" aria-hidden="true"></span>
+            </button>
             <div class="district-map" id="district-map"></div>
             <p class="auto-value" id="regulation-state">자치구를 고르면 규제가 표시됩니다.</p>
             <p class="auto-value" id="base-rate-state"></p>

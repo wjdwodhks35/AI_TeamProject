@@ -414,6 +414,72 @@ button.ghost {
   margin-top: 1rem;
 }
 
+/* 지도 접기 */
+.map-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 0;
+  margin-bottom: 0.5rem;
+  color: var(--text);
+  font-weight: 600;
+  text-align: left;
+}
+
+.map-toggle-mark::after {
+  content: "접기";
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.map-toggle[aria-expanded="false"] .map-toggle-mark::after {
+  content: "지도 보기";
+}
+
+/* 접으면 지도가 빠지면서 왼쪽 칸이 비어 버린다. 그 폭을 입력이 받아서 두 줄로
+   펴면, 칸 여섯 줄이 세 줄이 되어 입력과 결과가 한 화면에 들어온다. */
+.district-picker.collapsed {
+  grid-template-columns: 1fr;
+  gap: 0.75rem;
+}
+
+.district-picker.collapsed .district-map {
+  display: none;
+}
+
+.district-picker.collapsed .district-side {
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  column-gap: 1.25rem;
+}
+
+.district-picker.collapsed .map-toggle {
+  width: auto;
+  min-width: 16rem;
+  margin-bottom: 0;
+}
+
+.district-picker.collapsed .district-fields {
+  grid-template-columns: 1fr 1fr;
+  column-gap: 1.5rem;
+}
+
+@media (max-width: 680px) {
+  .district-picker.collapsed .district-side,
+  .district-picker.collapsed .district-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .district-picker.collapsed .map-toggle {
+    width: 100%;
+  }
+}
+
 /* 진짜 실행 버튼이 화면 밖일 때만 나타나는 바. 긴 결과(24개월 표)를 읽다가 다시
    실행하려면 1,000px 가까이 거슬러 올라가야 했다. position:sticky 로는 안 된다 —
    버튼이 결과보다 DOM 상 위에 있어서 아래로 스크롤하면 그냥 벗어난다. */
