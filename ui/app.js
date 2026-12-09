@@ -28,7 +28,7 @@ let locations = null;
 /**
  * 지금 고른 단지. 목록을 다시 그려도(동 변경·검색) 이 값으로 선택을 되살린다.
  * select 의 value 만 믿으면, 검색어가 하나도 안 맞는 순간 목록이 비면서 고른
- * 단지가 조용히 풀린다. 단지가 빠지면 평균오차가 1.13억 -> 3.83억이라 그냥
+ * 단지가 조용히 풀린다. 단지가 빠지면 평균오차가 1.08억 -> 4.16억이라 그냥
  * 넘길 수 없다.
  */
 let selectedComplex = null;
@@ -187,7 +187,7 @@ function collectFeatures() {
   else features.district = district;
 
   // 단지는 서버 쪽에서는 선택 입력이지만 화면에서는 받고 넘어간다. 없이 보내면
-  // 자치구 평균으로 떨어져서 평균오차가 1.13억 -> 3.83억이 되는데, 그건 '자치구+
+  // 자치구 평균으로 떨어져서 평균오차가 1.08억 -> 4.16억이 되는데, 그건 '자치구+
   // 평형 중앙값 조회' 보다도 나쁘다. 쓸 수 없는 답을 내주느니 고르게 한다.
   const complexId = $("complex_id").value;
   const dong = $("dong").value;
@@ -334,7 +334,7 @@ function escapeHtml(value) {
  */
 function humanizeWarning(text) {
   if (text.includes("complex_id") && text.includes("지정하지 않아")) {
-    return "단지를 고르지 않아 자치구 평균으로 추정했습니다. 옆의 '단지'에서 고르면 평균오차가 3.83억에서 1.13억으로 줄어듭니다.";
+    return "단지를 고르지 않아 자치구 평균으로 추정했습니다. 옆의 '단지'에서 고르면 평균오차가 4.16억에서 1.08억으로 줄어듭니다.";
   }
   if (text.includes("찾지 못했습니다")) {
     return `${text} 목록에 있는 단지를 고르면 정확해집니다.`;
@@ -1078,7 +1078,8 @@ function showMarketNote(on) {
   }
   const late = on.slice(0, 7) > marketLastMonth;
   note.hidden = !late;
-  if (late) note.textContent = `실거래 집계는 ${marketLastMonth} 까지입니다.`;
+  // 지수는 한 달 밀려 있다 (11월 지수 = 10월 실거래). 그 달까지는 전망이 아니다.
+  if (late) note.textContent = `${marketLastMonth} 까지는 실거래로 계산하고 그 뒤는 전망치입니다.`;
 }
 
 async function refreshRegulation() {

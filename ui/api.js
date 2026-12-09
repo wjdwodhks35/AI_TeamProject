@@ -144,7 +144,7 @@ export function getHealth() {
  * POST /predict/price — 거래 조건만 보낸다. 실제 거래가격을 넣으면 422 가 된다.
  *
  * `complex_id` 는 형식상 선택이지만 사실상 필수다. 없으면 모델이 자치구 수준으로만
- * 추정해서 평균오차가 1.13억 -> 3.83억으로 늘어난다 (docs/API_CONTRACT.md).
+ * 추정해서 평균오차가 1.08억 -> 4.16억으로 늘어난다 (docs/API_CONTRACT.md).
  */
 export function predictPrice(features) {
   return request("/predict/price", { method: "POST", body: features });

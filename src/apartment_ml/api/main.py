@@ -82,7 +82,7 @@ NOT_READY_RESPONSES = {
 
 NO_COMPLEX_WARNING = (
     "단지(complex_id)를 지정하지 않아 자치구 수준으로 추정했습니다. "
-    "측정 기준 평균오차가 1.13억 -> 3.83억으로 늘어납니다. "
+    "측정 기준 평균오차가 1.08억 -> 4.16억으로 늘어납니다. "
     "GET /locations/{자치구} 에서 단지를 골라 complex_id 를 함께 보내면 정확해집니다."
 )
 
@@ -138,14 +138,18 @@ def _horizon_warning(horizon: int, request: Request) -> list[str]:
         return []
     forecaster = getattr(request.app.state, "forecaster", None)
     last = f"{forecaster.last_month} " if forecaster is not None else ""
+    # 지수는 설계상 한 달 밀려 있다 (lag_months=1: 11월 지수 = 10월 실거래 평균).
+    # 그래서 지수의 마지막 달까지는 전망이 아니라 실거래로 답한다 — "실거래 집계가
+    # 그 달까지"라고 쓰면 한 칸 앞서 말하는 것이 된다.
     if horizon > MAX_HORIZON:
         return [
-            f"계약일이 실거래 집계({last.strip()}) 보다 {horizon}개월 뒤입니다. "
-            f"내다볼 수 있는 한계는 {MAX_HORIZON}개월이라 그 시점 값으로 계산했습니다."
+            f"계약일이 실거래로 계산할 수 있는 마지막 달({last.strip()}) 보다 "
+            f"{horizon}개월 뒤입니다. 내다볼 수 있는 한계는 {MAX_HORIZON}개월이라 "
+            f"그 시점 값으로 계산했습니다."
         ]
     return [
-        f"실거래 집계는 {last}까지입니다. 그 이후 시세는 전망치이므로 "
-        f"실제 거래로 확인된 값이 아닙니다 ({horizon}개월 뒤)."
+        f"{last}까지는 실거래로 계산하고 그 뒤는 전망치입니다. "
+        f"이 값은 전망 구간이라 실제 거래로 확인된 값이 아닙니다 ({horizon}개월 뒤)."
     ]
 
 

@@ -1,219 +1,219 @@
 {
-  "data_path": "/home/claude/wjdwodhks35/ai_teamproject/data/processed/training_dataset.csv",
+  "data_path": "C:\\AI_TeamProject\\data\\processed\\training_dataset.csv",
   "label_source": "label_anomalies(direction=both): 같은 조건 기준가 대비 1단계 20%, 2단계 30% 이상 벗어난 거래 (싼 쪽·비싼 쪽 모두). 2026-12-03 확정.",
   "label_direction": "both",
   "baseline_direct_deal": {
-    "precision": 0.36752136752136755,
-    "recall": 0.1303030303030303,
-    "f1": 0.19239373601789708,
+    "precision": 0.35327635327635326,
+    "recall": 0.13073273589878756,
+    "f1": 0.1908426317814544,
     "confusion_matrix": [
       [
-        25913,
-        444
+        26629,
+        454
       ],
       [
-        1722,
-        258
+        1649,
+        248
       ]
     ],
     "labels": [
       0,
       1
     ],
-    "n": 28337
+    "n": 28980
   },
   "splits": {
     "train": {
       "start": "2021-01-01",
-      "end": "2025-07-14",
-      "rows": 180279,
-      "unlabelled": 74605,
-      "normal": 101786,
-      "suspicious": 3888
+      "end": "2025-08-28",
+      "rows": 185434,
+      "unlabelled": 75942,
+      "normal": 105449,
+      "suspicious": 4043
     },
     "valid": {
-      "start": "2025-07-15",
-      "end": "2026-02-18",
-      "rows": 38666,
-      "unlabelled": 9182,
-      "normal": 27773,
-      "suspicious": 1711
+      "start": "2025-08-29",
+      "end": "2026-03-25",
+      "rows": 39705,
+      "unlabelled": 9550,
+      "normal": 28146,
+      "suspicious": 2009
     },
     "test": {
-      "start": "2026-02-19",
-      "end": "2026-08-31",
-      "rows": 38710,
-      "unlabelled": 10373,
-      "normal": 26357,
-      "suspicious": 1980
+      "start": "2026-03-26",
+      "end": "2026-10-31",
+      "rows": 39887,
+      "unlabelled": 10907,
+      "normal": 27083,
+      "suspicious": 1897
     }
   },
   "threshold": 0.5,
   "selected_model": "decision_tree",
-  "model_path": "/home/claude/wjdwodhks35/ai_teamproject/models/anomaly_model.joblib",
-  "report_path": "/home/claude/wjdwodhks35/ai_teamproject/models/anomaly_model_metrics.json",
+  "model_path": "C:\\AI_TeamProject\\models\\anomaly_model.joblib",
+  "report_path": "C:\\AI_TeamProject\\models\\anomaly_model_metrics.json",
   "validation_metrics": {
     "decision_tree": {
-      "precision": 0.15289575289575288,
-      "recall": 0.2314436002337814,
-      "f1": 0.18414322250639387,
+      "precision": 0.1054259876249405,
+      "recall": 0.22050771528123445,
+      "f1": 0.14265013685396877,
       "confusion_matrix": [
         [
-          25579,
-          2194
+          24387,
+          3759
         ],
         [
-          1315,
-          396
+          1566,
+          443
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 29484
+      "n": 30155
     },
     "random_forest": {
-      "precision": 0.34801762114537443,
-      "recall": 0.046171829339567504,
-      "f1": 0.08152734778121776,
+      "precision": 0.4492753623188406,
+      "recall": 0.03086112493777999,
+      "f1": 0.05775500698649278,
       "confusion_matrix": [
         [
-          27625,
-          148
+          28070,
+          76
         ],
         [
-          1632,
-          79
+          1947,
+          62
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 29484
+      "n": 30155
     },
     "hist_gradient_boosting": {
-      "precision": 0.43119266055045874,
-      "recall": 0.027469316189362946,
-      "f1": 0.051648351648351645,
+      "precision": 0.45217391304347826,
+      "recall": 0.025883524141363863,
+      "f1": 0.04896421845574388,
       "confusion_matrix": [
         [
-          27711,
-          62
+          28083,
+          63
         ],
         [
-          1664,
-          47
+          1957,
+          52
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 29484
+      "n": 30155
     },
     "voting": {
-      "precision": 0.3412887828162291,
-      "recall": 0.08357685563997662,
-      "f1": 0.13427230046948357,
+      "precision": 0.2911392405063291,
+      "recall": 0.057242409158785465,
+      "f1": 0.0956738768718802,
       "confusion_matrix": [
         [
-          27497,
-          276
+          27866,
+          280
         ],
         [
-          1568,
-          143
+          1894,
+          115
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 29484
+      "n": 30155
     }
   },
   "test_metrics": {
     "decision_tree": {
-      "precision": 0.10958421423537702,
-      "recall": 0.15707070707070708,
-      "f1": 0.1290992112909921,
+      "precision": 0.09059343434343434,
+      "recall": 0.15129151291512916,
+      "f1": 0.11332675222112537,
       "confusion_matrix": [
         [
-          23830,
-          2527
+          24202,
+          2881
         ],
         [
-          1669,
-          311
+          1610,
+          287
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 28337
+      "n": 28980
     },
     "random_forest": {
-      "precision": 0.22018348623853212,
-      "recall": 0.012121212121212121,
-      "f1": 0.022977501196744854,
+      "precision": 0.2550335570469799,
+      "recall": 0.020031628887717447,
+      "f1": 0.03714565004887586,
       "confusion_matrix": [
         [
-          26272,
-          85
+          26972,
+          111
         ],
         [
-          1956,
-          24
+          1859,
+          38
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 28337
+      "n": 28980
     },
     "hist_gradient_boosting": {
-      "precision": 0.36283185840707965,
-      "recall": 0.02070707070707071,
-      "f1": 0.03917821309125657,
+      "precision": 0.35514018691588783,
+      "recall": 0.020031628887717447,
+      "f1": 0.03792415169660679,
       "confusion_matrix": [
         [
-          26285,
-          72
+          27014,
+          69
         ],
         [
-          1939,
-          41
+          1859,
+          38
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 28337
+      "n": 28980
     },
     "voting": {
-      "precision": 0.3031496062992126,
-      "recall": 0.03888888888888889,
-      "f1": 0.06893464637421665,
+      "precision": 0.22926829268292684,
+      "recall": 0.049551924090669476,
+      "f1": 0.08149111400086692,
       "confusion_matrix": [
         [
-          26180,
-          177
+          26767,
+          316
         ],
         [
-          1903,
-          77
+          1803,
+          94
         ]
       ],
       "labels": [
         0,
         1
       ],
-      "n": 28337
+      "n": 28980
     }
   }
 }

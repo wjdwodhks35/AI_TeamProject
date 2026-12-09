@@ -551,7 +551,7 @@ class ApartmentFeatures(BaseModel):
     )
     regulation: RegulationInfo | None = None
     # 동·단지는 회귀의 위치 인코딩 입력이다. 없으면 자치구 수준 추정으로 떨어지는데,
-    # 같은 모델로 test 를 재면 MAE 1.13억 -> 3.83억, R2 0.944 -> 0.558 로 기준선(0.603)
+    # 같은 모델로 test 를 재면 MAE 1.08억 -> 4.16억, R2 0.952 -> 0.499 로 기준선(0.605)
     # 보다도 낮아진다. 그래서 선택 입력이지만 **되도록 받아야 하는** 값이다.
     # `complex_id` 는 국토부 단지 일련번호(aptSeq)이고, 고를 수 있는 목록은
     # GET /locations/{자치구} 가 내려준다 (models/complex_directory.py).
@@ -605,8 +605,8 @@ class ApartmentFeatures(BaseModel):
             FLOOR: self.floor,
             BUILT_YEAR: self.built_year,
             BASE_RATE: self.base_rate,
-            # 단지가 없으면 동도 쓰지 않는다. 측정값: 동·단지 모두 없음 MAE 3.83억,
-            # 동만 있고 단지 없음 4.56억 — 학습 때 본 적 없는 조합이라 오히려 더 나쁘다.
+            # 단지가 없으면 동도 쓰지 않는다. 측정값: 동·단지 모두 없음 MAE 4.16억,
+            # 동만 있고 단지 없음 5.03억 — 학습 때 본 적 없는 조합이라 오히려 더 나쁘다.
             DONG: dong if complex_id else None,
             COMPLEX_ID: complex_id,
             IS_DIRECT_DEAL: None if self.is_direct_deal is None else int(self.is_direct_deal),
