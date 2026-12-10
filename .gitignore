@@ -55,3 +55,6 @@ claude-patches/
 
 # deploy.sh 가 띄운 서버의 PID·로그
 .run/
+
+# 작업내역은 저장소에 올리지 않는다 (개인 기록)
+docs/WORK_LOG.md
