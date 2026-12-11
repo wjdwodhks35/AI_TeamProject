@@ -986,16 +986,24 @@ input[readonly] {
   white-space: nowrap;
 }
 
-/* 의심 표시는 색이 아니라 테두리로 한다. 색만으로 뜻을 싣지 않는다. */
+/* 의심은 빨강으로 눈에 띄게 한다. 다만 색만으로 뜻을 싣지는 않는다 — 글자가
+   '의심' 이고, 아래 줄에 왜 걸렸는지(격차·직거래)가 함께 적힌다. */
 .recent-flag {
   display: inline-block;
   margin-left: 0.4rem;
   padding: 0 0.35rem;
-  border: 1px solid var(--text);
+  border: 1px solid var(--bad);
   border-radius: 2px;
+  background: var(--bad);
+  color: #fff;
   font-size: 0.75rem;
   font-weight: 600;
   vertical-align: 1px;
+}
+
+/* 걸린 줄은 금액 아래의 사유도 같은 색으로 묶어 준다 */
+.recent-row.is-flagged .recent-ref {
+  color: var(--bad);
 }
 
 .recent-more {

@@ -17,6 +17,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
+from typing import Literal
 from uuid import uuid4
 
 import numpy as np
@@ -581,7 +582,7 @@ def create_app(
         request: Request,
         district: str | None = None,
         dong: str | None = None,
-        only_suspicious: bool = False,
+        suspicious: Literal["all", "only", "exclude"] = "all",
         limit: int = Query(50, ge=1, le=200),
         offset: int = Query(0, ge=0),
     ) -> RecentTransactionsResponse:
@@ -607,7 +608,7 @@ def create_app(
         items, total = table.filter(
             district=name,
             dong=dong.strip() if dong else None,
-            only_suspicious=only_suspicious,
+            suspicious=suspicious,
             limit=limit,
             offset=offset,
         )

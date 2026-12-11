@@ -97,7 +97,7 @@ R² 0.499 는 '자치구+평형 중앙값 조회'(0.605)보다도 낮습니다. 
 |---|---|---|
 | `district` | 없음 | 자치구. 없으면 서울 전체 |
 | `dong` | 없음 | 법정동 |
-| `only_suspicious` | `false` | 규칙에 걸린 건만 |
+| `suspicious` | `all` | `all` / `only`(걸린 건만) / `exclude`(걸린 건 빼고) |
 | `limit` | 50 | 1~200 |
 | `offset` | 0 | 다음 쪽 |
 

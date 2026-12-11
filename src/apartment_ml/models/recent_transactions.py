@@ -79,7 +79,7 @@ class RecentTransactions:
         *,
         district: str | None = None,
         dong: str | None = None,
-        only_suspicious: bool = False,
+        suspicious: str = "all",
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[dict], int]:
@@ -92,8 +92,12 @@ class RecentTransactions:
             f = f[f[S.DISTRICT] == district]
         if dong and S.DONG in f.columns:
             f = f[f[S.DONG] == dong]
-        if only_suspicious:
+        # 의심만 보는 것과 빼고 보는 것 둘 다 쓸모가 있다. 걸린 건을 살필 때와,
+        # 평범한 거래의 시세를 훑을 때가 다르다.
+        if suspicious == "only":
             f = f[f["is_suspicious"] == 1]
+        elif suspicious == "exclude":
+            f = f[f["is_suspicious"] == 0]
         total = len(f)
         page = f.iloc[offset : offset + limit]
         return [_to_item(r) for _, r in page.iterrows()], total

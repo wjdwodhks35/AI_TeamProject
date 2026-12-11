@@ -383,8 +383,10 @@ def test_최근_실거래_조회와_거르기(tmp_path):
 
     _, total = table.filter(district="강남구")
     assert total == 2
-    items, total = table.filter(district="강남구", only_suspicious=True)
+    items, total = table.filter(district="강남구", suspicious="only")
     assert total == 1 and items[0]["is_suspicious"] is True
+    items, total = table.filter(district="강남구", suspicious="exclude")
+    assert total == 1 and items[0]["is_suspicious"] is False
     # 한 페이지만 받아도 전체 건수는 조건에 맞는 수 그대로다
     items, total = table.filter(limit=1)
     assert len(items) == 1 and total == 3

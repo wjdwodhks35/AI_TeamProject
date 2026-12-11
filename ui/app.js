@@ -1353,7 +1353,7 @@ function recentRow(item, index) {
     .join(" · ");
   return `
     <li>
-      <button type="button" class="recent-row" data-recent="${index}">
+      <button type="button" class="recent-row${item.is_suspicious ? " is-flagged" : ""}" data-recent="${index}">
         <span class="recent-where">${escapeHtml(where)}${flag}</span>
         <span class="recent-price">${escapeHtml(formatKrw(item.price_krw))}</span>
         <span class="recent-when">${escapeHtml(item.contract_date.slice(5))} · ${escapeHtml(spec)}</span>
@@ -1383,11 +1383,11 @@ async function loadRecent() {
   if (!container) return;
 
   const district = $("district").value || null;
-  const onlySuspicious = $("recent-suspicious").checked;
+  const suspicious = $("recent-filter").value;
   container.innerHTML = `<p class="hint">불러오는 중…</p>`;
 
   try {
-    const data = await getRecentTransactions({ district, onlySuspicious, limit: RECENT_LIMIT });
+    const data = await getRecentTransactions({ district, suspicious, limit: RECENT_LIMIT });
     renderRecent(container, data);
     const scope = district ?? "서울 전체";
     count.textContent = `${scope} ${data.total.toLocaleString()}건 · 전체 ${data.rows.toLocaleString()}건 중 의심 ${data.suspicious.toLocaleString()}건`;
@@ -1406,6 +1406,32 @@ async function loadRecent() {
  * 목록에서 수상한 건을 발견하면 다음에 궁금한 것은 "이 단지가 앞으로 어떻게 되나"
  * 이지, 같은 값을 손으로 다시 넣는 일이 아니다.
  */
+/**
+ * 실제 거래의 전용면적을 입력에 넣는다. 목록에 없으면 **넣어서** 고른다.
+ *
+ * 단지의 평형 목록은 거래가 많은 것만 추린 것이라 (`top_areas`), 실제 거래의 면적이
+ * 빠져 있는 일이 흔하다 — 최근 3개월 거래의 86%가 그렇다. 전에는 목록에 없으면
+ * 숨겨진 숫자칸에만 넣었는데, 화면에는 여전히 조회표가 고른 다른 평형이 떠 있어서
+ * **거래와 다른 면적으로 예측이 나갔다.** 17.69㎡ 거래를 눌렀는데 20.6㎡ 가 들어간
+ * 식이다. 그 거래가 그 면적으로 있었다는 것이 증거이므로 목록에 더한다.
+ */
+function setAreaFromDeal(area) {
+  const select = $("area_select");
+  const input = $("area_m2");
+  if (select.hidden) {
+    input.value = String(area);
+    return;
+  }
+  if (![...select.options].some((o) => Number(o.value) === area)) {
+    const option = new Option(`${area} ㎡`, String(area));
+    const after = [...select.options].find((o) => Number(o.value) > area);
+    select.add(option, after ?? null);
+    const hint = $("area-hint");
+    if (hint) hint.textContent = `이 단지의 평형 ${select.options.length - 1}개 (실거래 추가)`;
+  }
+  select.value = String(area);
+}
+
 async function openInForecast(item) {
   const district = $("district");
   if (district.value !== item.district) {
@@ -1417,14 +1443,7 @@ async function openInForecast(item) {
   const complex = locations?.complexes.find((c) => c.complex_id === item.complex_id);
   if (complex) chooseComplex(complex);
 
-  if (item.area_m2 != null) {
-    const select = $("area_select");
-    if (!select.hidden && [...select.options].some((o) => Number(o.value) === item.area_m2)) {
-      select.value = String(item.area_m2);
-    } else {
-      $("area_m2").value = String(item.area_m2);
-    }
-  }
+  if (item.area_m2 != null) setAreaFromDeal(item.area_m2);
   if (item.floor != null) {
     // 단지의 층 범위는 학습 데이터에서 나온 것이라 실제보다 좁을 수 있다. 이 거래가
     // 그 층에서 실제로 일어났다는 것이 증거이므로, 범위를 그만큼 넓힌다. 클램프하면
@@ -1449,7 +1468,7 @@ function setupRecent() {
 
   // 탭을 열 때 불러온다. 버튼을 하나 더 두면 누를 것이 늘기만 한다.
   tab.addEventListener("click", loadRecent);
-  $("recent-suspicious").addEventListener("change", loadRecent);
+  $("recent-filter").addEventListener("change", loadRecent);
   // 자치구를 바꾸면 목록도 그 자치구로. 탭이 닫혀 있으면 다음에 열 때 채워진다.
   $("district").addEventListener("change", () => {
     if (!$("panel-recent").hidden) loadRecent();

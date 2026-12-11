@@ -211,8 +211,12 @@
         <div class="recent-bar">
           <span id="recent-count" class="recent-count"></span>
           <label class="recent-only">
-            <input type="checkbox" id="recent-suspicious" />
-            의심만 보기
+            <span>표시</span>
+            <select id="recent-filter">
+              <option value="all">전체</option>
+              <option value="only">의심만</option>
+              <option value="exclude">의심 제외</option>
+            </select>
           </label>
         </div>
         <p class="recent-note" id="recent-note" hidden></p>

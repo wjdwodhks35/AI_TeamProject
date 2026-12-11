@@ -111,14 +111,14 @@ export function getLocations(district) {
 export function getRecentTransactions({
   district,
   dong,
-  onlySuspicious = false,
+  suspicious = "all",
   limit = 50,
   offset = 0,
 } = {}) {
   const q = new URLSearchParams();
   if (district) q.set("district", district);
   if (dong) q.set("dong", dong);
-  if (onlySuspicious) q.set("only_suspicious", "true");
+  if (suspicious !== "all") q.set("suspicious", suspicious);
   q.set("limit", String(limit));
   q.set("offset", String(offset));
   return request(`/transactions/recent?${q}`);
