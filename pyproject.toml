@@ -11,7 +11,13 @@ requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.2,<4",
-    "scikit-learn>=1.5,<2",
+    # 학습된 모델 파일을 저장소에 같이 넣기 때문에 **마이너 버전까지 고정한다.**
+    # 결정트리 피클에는 sklearn 의 Cython Tree 객체가 들어가는데 그 생성자 서명이
+    # 버전 사이에 바뀐다. 느슨하게 두었더니 서버가 다른 버전을 깔아 이상거래 모델이
+    # "__cinit__() takes exactly 4 positional arguments" 로 안 열렸다 (가격 모델은
+    # 그 클래스를 안 써서 멀쩡히 열렸고, 그래서 더 찾기 어려웠다).
+    # 올릴 때는 모델도 그 버전으로 다시 학습해 함께 커밋한다.
+    "scikit-learn>=1.9,<1.10",
     "fastapi>=0.115",
     "pydantic>=2.7,<3",
     "uvicorn>=0.30",

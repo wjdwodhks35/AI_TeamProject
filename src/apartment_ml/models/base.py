@@ -87,7 +87,33 @@ def load_artifact(path: str | Path) -> tuple[Any, dict[str, Any]]:
     path = Path(path)
     if not path.exists():
         raise ModelNotReadyError(f"모델 파일이 없습니다: {path}")
-    payload = joblib.load(path)
+    try:
+        payload = joblib.load(path)
+    except Exception as exc:  # noqa: BLE001 - 어떤 예외든 같은 안내가 필요하다
+        raise ModelNotReadyError(_unpickle_hint(path, exc)) from exc
     if not isinstance(payload, dict) or payload.get("format_version") != ARTIFACT_FORMAT_VERSION:
         raise ModelNotReadyError(f"지원하지 않는 모델 파일 형식입니다: {path}")
     return payload["model"], payload["metadata"]
+
+
+def _unpickle_hint(path: Path, exc: Exception) -> str:
+    """피클이 깨질 때 무엇을 해야 하는지 알려 준다.
+
+    scikit-learn 버전이 모델을 만든 환경과 다르면 결정트리 피클이 열리지 않는다.
+    그때 올라오는 것은 ``__cinit__() takes exactly 4 positional arguments (3 given)``
+    같은 Cython 오류라, 그것만 보고 버전 문제인 줄 알기 어렵다. 실제로 서버에서
+    이상거래 모델만 안 열린 적이 있는데, 가격 모델은 그 클래스를 안 써서 멀쩡히
+    열리는 바람에 더 헷갈렸다.
+    """
+    try:
+        import sklearn
+
+        installed = sklearn.__version__
+    except Exception:  # noqa: BLE001 - 버전을 못 읽어도 안내는 해야 한다
+        installed = "알 수 없음"
+    return (
+        f"모델 파일을 읽지 못했습니다: {path} ({exc}). "
+        f"scikit-learn 버전이 모델을 만든 환경과 다를 때 이렇게 됩니다 "
+        f"(지금 설치된 버전 {installed}). pyproject.toml 이 고정한 버전으로 "
+        f"다시 설치하세요 — 가상환경을 지우고 다시 만들면 됩니다."
+    )
