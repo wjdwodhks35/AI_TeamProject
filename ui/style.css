@@ -1023,3 +1023,34 @@ input[readonly] {
     overscroll-behavior: contain;
   }
 }
+
+/* 쪽 넘기기. 가운데에 몇 건 중 몇 쪽인지 적는다 — 넘기다 보면 지금 어디쯤인지
+   모르게 되고, 그러면 같은 줄을 다시 읽게 된다. */
+.recent-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.recent-pager button {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.recent-pager button:hover:not(:disabled) {
+  background: var(--bg-soft);
+}
+
+.recent-pager button:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}

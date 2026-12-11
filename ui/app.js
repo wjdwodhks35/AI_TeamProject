@@ -1334,6 +1334,7 @@ function setupRunBar() {
 
 const RECENT_LIMIT = 50;
 let recentItems = [];
+let recentOffset = 0;
 
 /** 한 건을 한 줄로. 왼쪽은 어디·언제, 오른쪽은 얼마와 기준가 대비 격차. */
 function recentRow(item, index) {
@@ -1368,12 +1369,20 @@ function renderRecent(container, data) {
     container.innerHTML = `<p class="hint">조건에 맞는 거래가 없습니다.</p>`;
     return;
   }
-  const more =
-    data.total > data.items.length
-      ? `<p class="recent-more">${data.total.toLocaleString()}건 중 최근 ${data.items.length}건</p>`
-      : "";
+  const page = Math.floor(recentOffset / RECENT_LIMIT) + 1;
+  const pages = Math.max(1, Math.ceil(data.total / RECENT_LIMIT));
+  const first = recentOffset + 1;
+  const last = recentOffset + data.items.length;
+  const nav =
+    pages === 1
+      ? `<p class="recent-more">${data.total.toLocaleString()}건 전부</p>`
+      : `<div class="recent-pager">
+           <button type="button" data-page="prev"${recentOffset === 0 ? " disabled" : ""}>← 이전</button>
+           <span>${first.toLocaleString()}–${last.toLocaleString()} / ${data.total.toLocaleString()}건 · ${page} / ${pages} 쪽</span>
+           <button type="button" data-page="next"${page >= pages ? " disabled" : ""}>다음 →</button>
+         </div>`;
   container.innerHTML =
-    `<ul class="recent-list">${data.items.map(recentRow).join("")}</ul>` + more;
+    `<ul class="recent-list">${data.items.map(recentRow).join("")}</ul>` + nav;
 }
 
 async function loadRecent() {
@@ -1387,7 +1396,17 @@ async function loadRecent() {
   container.innerHTML = `<p class="hint">불러오는 중…</p>`;
 
   try {
-    const data = await getRecentTransactions({ district, suspicious, limit: RECENT_LIMIT });
+    const data = await getRecentTransactions({
+      district,
+      suspicious,
+      limit: RECENT_LIMIT,
+      offset: recentOffset,
+    });
+    // 거르기를 바꾸면 건수가 줄어 지금 쪽이 범위 밖일 수 있다. 그러면 첫 쪽으로.
+    if (data.items.length === 0 && recentOffset > 0) {
+      recentOffset = 0;
+      return loadRecent();
+    }
     renderRecent(container, data);
     const scope = district ?? "서울 전체";
     count.textContent = `${scope} ${data.total.toLocaleString()}건 · 전체 ${data.rows.toLocaleString()}건 중 의심 ${data.suspicious.toLocaleString()}건`;
@@ -1466,15 +1485,34 @@ function setupRecent() {
   const tab = $("tab-recent");
   if (!container || !tab) return;
 
+  // 조건이 바뀌면 첫 쪽부터 본다. 3쪽을 보다 자치구를 바꿨는데 3쪽이 나오면
+  // 왜 그 거래들이 나오는지 알 수 없다.
+  const reload = () => {
+    recentOffset = 0;
+    return loadRecent();
+  };
+
   // 탭을 열 때 불러온다. 버튼을 하나 더 두면 누를 것이 늘기만 한다.
-  tab.addEventListener("click", loadRecent);
-  $("recent-filter").addEventListener("change", loadRecent);
+  tab.addEventListener("click", reload);
+  $("recent-filter").addEventListener("change", reload);
   // 자치구를 바꾸면 목록도 그 자치구로. 탭이 닫혀 있으면 다음에 열 때 채워진다.
   $("district").addEventListener("change", () => {
-    if (!$("panel-recent").hidden) loadRecent();
+    if (!$("panel-recent").hidden) reload();
   });
 
-  container.addEventListener("click", (event) => {
+  container.addEventListener("click", async (event) => {
+    const pager = event.target.closest("[data-page]");
+    if (pager) {
+      recentOffset = Math.max(
+        0,
+        recentOffset + (pager.dataset.page === "next" ? RECENT_LIMIT : -RECENT_LIMIT),
+      );
+      await loadRecent();
+      // 쪽을 넘기면 목록 맨 위부터 읽는다. 안쪽에서 구르는 목록이라 스크롤이
+      // 그대로 남으면 새 쪽의 가운데가 보인다.
+      container.querySelector(".recent-list")?.scrollTo({ top: 0 });
+      return;
+    }
     const row = event.target.closest("[data-recent]");
     if (!row) return;
     const item = recentItems[Number(row.dataset.recent)];
