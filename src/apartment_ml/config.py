@@ -54,6 +54,7 @@ class Settings:
     anomaly_model_path: Path
     complex_directory_path: Path = PROJECT_ROOT / "models" / "complex_directory.json"
     complex_level_path: Path = PROJECT_ROOT / "models" / "complex_level.json"
+    recent_transactions_path: Path = PROJECT_ROOT / "data" / "recent" / "transactions.csv"
     classification_training_enabled: bool = False
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
 

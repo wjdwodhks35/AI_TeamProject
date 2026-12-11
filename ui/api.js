@@ -103,6 +103,28 @@ export function getLocations(district) {
 }
 
 /**
+ * GET /transactions/recent — 최근 실거래 목록.
+ *
+ * 기준가·격차·판정은 서버가 추출할 때 미리 계산해 둔 값이라 이 호출은 가볍다.
+ * 자치구를 안 주면 서울 전체에서 최신순으로 내려온다.
+ */
+export function getRecentTransactions({
+  district,
+  dong,
+  onlySuspicious = false,
+  limit = 50,
+  offset = 0,
+} = {}) {
+  const q = new URLSearchParams();
+  if (district) q.set("district", district);
+  if (dong) q.set("dong", dong);
+  if (onlySuspicious) q.set("only_suspicious", "true");
+  q.set("limit", String(limit));
+  q.set("offset", String(offset));
+  return request(`/transactions/recent?${q}`);
+}
+
+/**
  * GET /defaults — 화면이 처음 열릴 때 채워 넣을 값들.
  *
  * 계약일(오늘), 그 시점 기준금리, 금리 시나리오 출발점, 시세 기준 달을 내려준다.

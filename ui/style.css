@@ -903,3 +903,115 @@ input[readonly] {
   fill: #fff;
   pointer-events: none;
 }
+
+/* ------------------------------------------------- 최근 실거래 둘러보기 */
+
+.recent-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.recent-count {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.recent-only {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.recent-note {
+  margin: 0 0 0.75rem;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--line);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.recent-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* 한 건이 한 줄. 왼쪽은 어디·언제, 오른쪽은 얼마. 금액은 자릿수를 비교하게
+   되므로 오른쪽으로 맞춘다. */
+.recent-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  width: 100%;
+  padding: 0.6rem 0.25rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-row:hover,
+.recent-row:focus-visible {
+  background: var(--bg-soft);
+}
+
+.recent-where {
+  font-weight: 500;
+}
+
+.recent-when,
+.recent-ref {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.recent-price {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recent-ref {
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* 의심 표시는 색이 아니라 테두리로 한다. 색만으로 뜻을 싣지 않는다. */
+.recent-flag {
+  display: inline-block;
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+  border: 1px solid var(--text);
+  border-radius: 2px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.recent-more {
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* 좌우로 나뉘는 폭에서는 목록만 안쪽에서 구른다. 50줄을 페이지로 흘리면 문서가
+   3,800px 가 되고, 훑는 동안 탭·필터·건수와 왼쪽 입력이 전부 화면 밖으로 나간다.
+   한 단으로 쌓이는 좁은 화면에서는 그냥 페이지를 구르는 쪽이 자연스럽다. */
+@media (min-width: 1081px) {
+  .recent-list {
+    max-height: calc(100vh - 19rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}

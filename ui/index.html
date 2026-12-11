@@ -152,6 +152,9 @@
           <button type="button" role="tab" id="tab-forecast" data-tab="forecast" aria-selected="false" aria-controls="panel-forecast">
             시세 전망
           </button>
+          <button type="button" role="tab" id="tab-recent" data-tab="recent" aria-selected="false" aria-controls="panel-recent">
+            최근 실거래
+          </button>
         </div>
         <button type="button" id="run-bar-btn"></button>
       </div>
@@ -199,6 +202,22 @@
         <button type="button" class="run" data-run="forecast">시세 전망 보기</button>
         <div class="result" id="result-forecast"
           data-empty="'시세 전망 보기' 를 누르면 이 자리에 월별 예상 가격 그래프와 기준금리별 비교가 나옵니다."></div>
+      </section>
+
+      <!-- 네 번째 탭. 입력을 채우는 대신 실제로 있었던 거래를 훑어보고, 수상한 건을
+           눌러 그 단지의 전망으로 넘어간다. 기준가는 서버가 미리 계산해 둔 값이라
+           이 탭은 모델을 돌리지 않는다. -->
+      <section id="panel-recent" class="panel" role="tabpanel" aria-labelledby="tab-recent" hidden>
+        <div class="recent-bar">
+          <span id="recent-count" class="recent-count"></span>
+          <label class="recent-only">
+            <input type="checkbox" id="recent-suspicious" />
+            의심만 보기
+          </label>
+        </div>
+        <p class="recent-note" id="recent-note" hidden></p>
+        <div class="result" id="result-recent"
+          data-empty="왼쪽에서 자치구를 고르면 그 자치구의 최근 실거래가 여기 나옵니다. 한 건을 누르면 그 단지의 시세 전망으로 넘어갑니다."></div>
       </section>
       </div>
     </main>

@@ -21,7 +21,7 @@ from uuid import uuid4
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -45,6 +45,8 @@ from apartment_ml.api.schemas import (
     PricePredictionRequest,
     PricePredictionResponse,
     RateLineOut,
+    RecentTransactionItem,
+    RecentTransactionsResponse,
     RegulationStateResponse,
     ScenarioDefaults,
 )
@@ -62,6 +64,10 @@ from apartment_ml.models.forecast import (
     MarketIndexForecaster,
     forecast_prices,
     forecast_rate_lines,
+)
+from apartment_ml.models.recent_transactions import (
+    RecentTransactions,
+    RecentTransactionsError,
 )
 from apartment_ml.scenarios.interest_rate import (
     CURVE_STEP,
@@ -268,6 +274,18 @@ def _load_complex_level() -> ComplexLevel | None:
         return None
 
 
+def _load_recent_transactions() -> RecentTransactions | None:
+    """최근 실거래 표. 없으면 그 탭만 503 이 되고 나머지는 그대로 동작한다."""
+    path = getattr(get_settings(), "recent_transactions_path", None)
+    if path is None:
+        return None
+    try:
+        return RecentTransactions.load(path)
+    except RecentTransactionsError as exc:
+        logger.warning("최근 실거래 표 로드 실패: %s", exc)
+        return None
+
+
 def _load_complex_directory() -> ComplexDirectory | None:
     """단지 목록을 읽는다. 없으면 /locations 만 503 이 되고 예측은 그대로 동작한다."""
     try:
@@ -313,6 +331,8 @@ def create_app(
                 app.state.anomaly_model = loaded_anomaly
             if complex_directory is None:
                 app.state.complex_directory = _load_complex_directory()
+            # 둘러보기 표도 디스크에서 읽는 것이라 이 플래그를 따른다.
+            app.state.recent_transactions = _load_recent_transactions()
         app.state.regulation_lookup = _load_regulation_lookup()
         app.state.rate_lookup = _load_rate_lookup()
         app.state.complex_level = _load_complex_level()
@@ -334,6 +354,7 @@ def create_app(
     app.state.regulation_lookup = None
     app.state.rate_lookup = None
     app.state.complex_level = None
+    app.state.recent_transactions = None
     app.add_middleware(
         CORSMiddleware,
         allow_origins=get_cors_origins(),
@@ -543,6 +564,68 @@ def create_app(
             district=name,
             dongs=directory.dongs(name),
             complexes=[ComplexItem(**e.to_dict()) for e in entries],
+        )
+
+    @app.get(
+        "/transactions/recent",
+        response_model=RecentTransactionsResponse,
+        responses={
+            status.HTTP_503_SERVICE_UNAVAILABLE: {
+                "model": ErrorResponse,
+                "description": "최근 실거래 표 미준비",
+            },
+        },
+        tags=["reference"],
+    )
+    def recent_transactions(
+        request: Request,
+        district: str | None = None,
+        dong: str | None = None,
+        only_suspicious: bool = False,
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+    ) -> RecentTransactionsResponse:
+        """최근 실거래 목록. 기준가 대비 격차와 규칙 판정이 함께 온다.
+
+        기준가는 추출할 때 미리 계산해 둔 값이라 이 호출은 모델을 돌리지 않는다. 그래서
+        모델을 다시 학습하면 `scripts/build_recent.py` 도 다시 돌려야 값이 맞는다.
+        """
+        table: RecentTransactions | None = request.app.state.recent_transactions
+        if table is None:
+            raise _not_ready(
+                "최근 실거래 표가 준비되지 않았습니다 (scripts/build_recent.py 를 실행하세요)."
+            )
+        name = district.strip() if district else None
+        if name and name not in S.SEOUL_DISTRICTS:
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "code": "DISTRICT_NOT_FOUND",
+                    "message": f"서울 25개 자치구 중 하나여야 합니다: {name!r}",
+                },
+            )
+        items, total = table.filter(
+            district=name,
+            dong=dong.strip() if dong else None,
+            only_suspicious=only_suspicious,
+            limit=limit,
+            offset=offset,
+        )
+        summary = table.summary()
+        note = None
+        if summary.incomplete_month:
+            note = (
+                f"{summary.incomplete_month} 은 아직 신고 집계 중입니다. 실거래 신고 기한이 "
+                "계약일로부터 30일이라 최근 달은 건수가 적게 보입니다."
+            )
+        return RecentTransactionsResponse(
+            items=[RecentTransactionItem(**i) for i in items],
+            total=total,
+            rows=summary.rows,
+            suspicious=summary.suspicious,
+            first_date=summary.first_date,
+            last_date=summary.last_date,
+            data_note=note,
         )
 
     @app.post(

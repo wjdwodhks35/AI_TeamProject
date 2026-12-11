@@ -344,3 +344,47 @@ def test_contract_date_bounds(ready_client):
     assert status(MIN_QUERY_CONTRACT_DATE.isoformat()) == 200
     assert status((date.today() + timedelta(days=30)).isoformat()) == 200
     assert status("2099-01-01") == 422  # 1년 넘는 미래는 /forecast/price 로
+
+
+def test_최근_실거래_표가_없으면_그_탭만_503(client):
+    """표가 없어도 나머지 기능은 그대로 동작해야 한다.
+
+    둘러보기는 곁가지다. 추출 파일이 빠졌다고 가격 예측까지 멈추면, 팀원이 모델만
+    받고 데이터를 안 받았을 때 전부 못 쓰게 된다.
+    """
+    assert client.get("/transactions/recent").status_code == 503
+    assert client.get("/health").status_code == 200
+
+
+def test_최근_실거래_조회와_거르기(tmp_path):
+    """자치구·의심 조건으로 거르고, 전체 건수는 페이지와 따로 센다."""
+    import pandas as pd
+
+    from apartment_ml.models.recent_transactions import RecentTransactions
+
+    frame = pd.DataFrame(
+        [
+            ("2026-12-10", "강남구", 1_000_000_000, 900_000_000, 0.111, 0),
+            ("2026-12-09", "강남구", 2_000_000_000, 1_000_000_000, 1.0, 1),
+            ("2026-12-08", "노원구", 500_000_000, 500_000_000, 0.0, 0),
+        ],
+        columns=[
+            "contract_date",
+            "district",
+            "price_krw",
+            "reference_price_krw",
+            "gap",
+            "is_suspicious",
+        ],
+    )
+    path = tmp_path / "recent.csv"
+    frame.to_csv(path, index=False, encoding="utf-8")
+    table = RecentTransactions.load(path)
+
+    _, total = table.filter(district="강남구")
+    assert total == 2
+    items, total = table.filter(district="강남구", only_suspicious=True)
+    assert total == 1 and items[0]["is_suspicious"] is True
+    # 한 페이지만 받아도 전체 건수는 조건에 맞는 수 그대로다
+    items, total = table.filter(limit=1)
+    assert len(items) == 1 and total == 3

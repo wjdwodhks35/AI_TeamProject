@@ -6,6 +6,7 @@ import {
   forecastPrice,
   getDefaults,
   getLocations,
+  getRecentTransactions,
   getRegulation,
   predictAnomaly,
   predictPrice,
@@ -1314,6 +1315,9 @@ function setupRunBar() {
   const sync = () => {
     const real = document.querySelector(".panel:not([hidden]) .run");
     watched = real;
+    // 최근 실거래 탭에는 실행 버튼이 없다. 그대로 두면 이전 탭의 글자가 남아
+    // 누르면 엉뚱한 기능이 돈다.
+    proxy.hidden = !real;
     if (!watched) return;
     proxy.textContent = watched.textContent;
   };
@@ -1326,7 +1330,140 @@ function setupRunBar() {
   sync();
 }
 
-const RESULT_IDS = ["result-price", "result-anomaly", "result-forecast"];
+// ---------------------------------------------------- 최근 실거래 둘러보기
+
+const RECENT_LIMIT = 50;
+let recentItems = [];
+
+/** 한 건을 한 줄로. 왼쪽은 어디·언제, 오른쪽은 얼마와 기준가 대비 격차. */
+function recentRow(item, index) {
+  const where = [item.dong, item.apartment_name].filter(Boolean).join(" ") || item.district;
+  const spec = [
+    item.area_m2 == null ? null : `${item.area_m2}㎡`,
+    item.floor == null ? null : `${Math.round(item.floor)}층`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const flag = item.is_suspicious ? '<span class="recent-flag">의심</span>' : "";
+  const why = [
+    item.is_direct_deal ? "직거래" : null,
+    `${item.gap >= 0 ? "+" : ""}${(item.gap * 100).toFixed(1)}%`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return `
+    <li>
+      <button type="button" class="recent-row" data-recent="${index}">
+        <span class="recent-where">${escapeHtml(where)}${flag}</span>
+        <span class="recent-price">${escapeHtml(formatKrw(item.price_krw))}</span>
+        <span class="recent-when">${escapeHtml(item.contract_date.slice(5))} · ${escapeHtml(spec)}</span>
+        <span class="recent-ref">기준 ${escapeHtml(formatKrw(item.reference_price_krw))} · ${why}</span>
+      </button>
+    </li>`;
+}
+
+function renderRecent(container, data) {
+  recentItems = data.items;
+  if (data.items.length === 0) {
+    container.innerHTML = `<p class="hint">조건에 맞는 거래가 없습니다.</p>`;
+    return;
+  }
+  const more =
+    data.total > data.items.length
+      ? `<p class="recent-more">${data.total.toLocaleString()}건 중 최근 ${data.items.length}건</p>`
+      : "";
+  container.innerHTML =
+    `<ul class="recent-list">${data.items.map(recentRow).join("")}</ul>` + more;
+}
+
+async function loadRecent() {
+  const container = $("result-recent");
+  const count = $("recent-count");
+  const note = $("recent-note");
+  if (!container) return;
+
+  const district = $("district").value || null;
+  const onlySuspicious = $("recent-suspicious").checked;
+  container.innerHTML = `<p class="hint">불러오는 중…</p>`;
+
+  try {
+    const data = await getRecentTransactions({ district, onlySuspicious, limit: RECENT_LIMIT });
+    renderRecent(container, data);
+    const scope = district ?? "서울 전체";
+    count.textContent = `${scope} ${data.total.toLocaleString()}건 · 전체 ${data.rows.toLocaleString()}건 중 의심 ${data.suspicious.toLocaleString()}건`;
+    note.textContent = data.data_note ?? "";
+    note.hidden = !data.data_note;
+  } catch (error) {
+    count.textContent = "";
+    note.hidden = true;
+    renderError(container, error);
+  }
+}
+
+/**
+ * 거래 한 건을 눌렀을 때. 그 조건을 왼쪽 입력에 채우고 시세 전망으로 넘어간다.
+ *
+ * 목록에서 수상한 건을 발견하면 다음에 궁금한 것은 "이 단지가 앞으로 어떻게 되나"
+ * 이지, 같은 값을 손으로 다시 넣는 일이 아니다.
+ */
+async function openInForecast(item) {
+  const district = $("district");
+  if (district.value !== item.district) {
+    district.value = item.district;
+    await loadLocations(item.district);
+  }
+  if (item.dong) $("dong").value = item.dong;
+
+  const complex = locations?.complexes.find((c) => c.complex_id === item.complex_id);
+  if (complex) chooseComplex(complex);
+
+  if (item.area_m2 != null) {
+    const select = $("area_select");
+    if (!select.hidden && [...select.options].some((o) => Number(o.value) === item.area_m2)) {
+      select.value = String(item.area_m2);
+    } else {
+      $("area_m2").value = String(item.area_m2);
+    }
+  }
+  if (item.floor != null) {
+    // 단지의 층 범위는 학습 데이터에서 나온 것이라 실제보다 좁을 수 있다. 이 거래가
+    // 그 층에서 실제로 일어났다는 것이 증거이므로, 범위를 그만큼 넓힌다. 클램프하면
+    // 화면의 층과 실제 거래의 층이 달라진다.
+    const input = $("floor");
+    const floor = Math.round(item.floor);
+    if (input.min !== "" && floor < Number(input.min)) input.min = String(floor);
+    if (input.max !== "" && floor > Number(input.max)) input.max = String(floor);
+    input.value = String(floor);
+    const hint = $("floor-hint");
+    if (hint) hint.textContent = `${input.min} ~ ${input.max}층`;
+  }
+
+  $("tab-forecast").click();
+  $("panel-forecast").querySelector(".run")?.click();
+}
+
+function setupRecent() {
+  const container = $("result-recent");
+  const tab = $("tab-recent");
+  if (!container || !tab) return;
+
+  // 탭을 열 때 불러온다. 버튼을 하나 더 두면 누를 것이 늘기만 한다.
+  tab.addEventListener("click", loadRecent);
+  $("recent-suspicious").addEventListener("change", loadRecent);
+  // 자치구를 바꾸면 목록도 그 자치구로. 탭이 닫혀 있으면 다음에 열 때 채워진다.
+  $("district").addEventListener("change", () => {
+    if (!$("panel-recent").hidden) loadRecent();
+  });
+
+  container.addEventListener("click", (event) => {
+    const row = event.target.closest("[data-recent]");
+    if (!row) return;
+    const item = recentItems[Number(row.dataset.recent)];
+    if (item) openInForecast(item);
+  });
+}
+
+const RESULT_IDS = ["result-price", "result-anomaly", "result-forecast", "result-recent"];
 
 /**
  * 입력이 바뀌면 이미 떠 있는 결과를 지운다.
@@ -1378,6 +1515,7 @@ setupTabs();
 setupPriceHint();
 setupClearErrorOnEdit();
 setupEnterToRun();
+setupRecent();
 setupRunBar();
 setupClearResultsOnEdit();
 setupContractDateRange();

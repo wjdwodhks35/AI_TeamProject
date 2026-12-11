@@ -78,6 +78,47 @@ class LocationsResponse(BaseModel):
     complexes: list[ComplexItem] = Field(..., description="단지 목록 (동 -> 단지명 순)")
 
 
+class RecentTransactionItem(BaseModel):
+    """최근 실거래 한 건. `complex_id` 와 `area_m2` 를 그대로 예측 요청에 넣을 수 있다."""
+
+    contract_date: str = Field(..., examples=["2026-12-10"])
+    district: str = Field(..., examples=["강남구"])
+    dong: str | None = Field(None, examples=["대치동"])
+    apartment_name: str | None = Field(None, examples=["은마"])
+    complex_id: str | None = Field(None, examples=["11680-2234"])
+    area_m2: float | None = Field(None, examples=[76.79])
+    floor: float | None = Field(None, examples=[8])
+    built_year: int | None = Field(None, examples=[1979])
+    price_krw: int = Field(..., description="실제 체결가격(원)")
+    reference_price_krw: int = Field(..., description="모델이 본 그 조건의 기준가격(원)")
+    gap: float = Field(..., description="(실거래 - 기준가) / 기준가. +0.1 이면 10% 비싸다")
+    is_direct_deal: bool = Field(..., description="직거래 여부 (중개사를 끼지 않음)")
+    is_suspicious: bool = Field(
+        ..., description="규칙 판정: 기준가 대비 ±20% 밖이거나 직거래이면 참"
+    )
+
+
+class RecentTransactionsResponse(BaseModel):
+    """최근 실거래 목록. 화면에서 훑어보고 수상한 건을 골라내는 용도다.
+
+    `total` 은 조건에 맞는 전체 건수이고 `items` 는 그중 한 페이지다.
+    """
+
+    items: list[RecentTransactionItem]
+    total: int = Field(..., description="조건에 맞는 전체 건수 (페이지 크기와 무관)")
+    rows: int = Field(..., description="표 전체 건수 (조건 적용 전)")
+    suspicious: int = Field(..., description="표 전체에서 의심으로 걸린 건수")
+    first_date: str
+    last_date: str
+    data_note: str | None = Field(
+        None,
+        description=(
+            "마지막 달이 아직 덜 찼을 때의 안내. 실거래 신고 기한이 계약일로부터 "
+            "30일이라 최근 달은 건수가 적게 보입니다"
+        ),
+    )
+
+
 class RegulationStateResponse(BaseModel):
     """그 날 그 자치구에 걸려 있던 규제. 고시로 정해진 사실이라 사용자가 입력할 값이 아니다."""
 
