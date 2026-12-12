@@ -34,6 +34,8 @@ from apartment_ml.api.schemas import (
     AnomalyPredictionRequest,
     AnomalyPredictionResponse,
     ComplexItem,
+    ComplexSearchItem,
+    ComplexSearchResponse,
     DefaultsResponse,
     ErrorResponse,
     ForecastPointOut,
@@ -556,6 +558,43 @@ def create_app(
             district=name,
             dongs=directory.dongs(name),
             complexes=[ComplexItem(**e.to_dict()) for e in entries],
+        )
+
+    @app.get(
+        "/complexes/search",
+        response_model=ComplexSearchResponse,
+        responses={
+            status.HTTP_503_SERVICE_UNAVAILABLE: {
+                "model": ErrorResponse,
+                "description": "단지 목록 미준비",
+            },
+        },
+        tags=["reference"],
+    )
+    def search_complexes(
+        request: Request,
+        q: str = Query(..., min_length=1, max_length=40, description="단지 이름 일부"),
+        limit: int = Query(20, ge=1, le=50),
+    ) -> ComplexSearchResponse:
+        """이름으로 서울 전체에서 단지를 찾는다.
+
+        자치구를 먼저 골라야만 단지를 찾을 수 있으면 "은마가 몇 구인지" 를 먼저 알아야
+        한다. 이름은 아는데 구를 모르는 쪽이 흔해서, 이름만으로 찾을 길을 둔다.
+        """
+        directory: ComplexDirectory | None = request.app.state.complex_directory
+        if directory is None:
+            raise _not_ready("단지 목록이 준비되지 않았습니다.")
+        return ComplexSearchResponse(
+            items=[
+                ComplexSearchItem(
+                    district=district,
+                    dong=entry.dong,
+                    complex_id=entry.complex_id,
+                    apartment_name=entry.apartment_name,
+                    n_deals=entry.n_deals,
+                )
+                for district, entry in directory.search(q, limit=limit)
+            ]
         )
 
     @app.get(

@@ -7,6 +7,7 @@ import {
   getDefaults,
   getLocations,
   getRecentTransactions,
+  searchComplexes,
   getRegulation,
   predictAnomaly,
   predictPrice,
@@ -747,6 +748,8 @@ let comboActive = -1;
 // 사용자가 **친** 글자. input 의 value 와 다르다 — 고른 뒤에는 value 에 단지 이름이
 // 들어가 있는데, 그걸 검색어로 쓰면 목록이 그 단지 하나로 좁아져 다른 걸 못 고른다.
 let comboQuery = null;
+// 지금 목록이 '서울 전체 검색' 결과인지. 고를 때 자치구부터 옮겨야 해서 구분한다.
+let comboGlobal = false;
 
 function comboEls() {
   return {
@@ -805,6 +808,29 @@ function chooseComplex(complex) {
   applyComplex(complex);
 }
 
+/** 목록에서 한 줄을 골랐을 때. 전체 검색 결과면 자치구부터 옮겨야 한다. */
+function pickComboItem(item) {
+  if (comboGlobal) return chooseGlobalComplex(item);
+  return chooseComplex(item);
+}
+
+/**
+ * 서울 전체 검색에서 고른 단지. 자치구·동을 그 단지의 것으로 옮긴 뒤 고른다.
+ *
+ * 자치구를 바꾸면 `loadLocations` 가 단지 목록을 새로 받으면서 선택을 비우므로,
+ * 단지를 고르는 것은 반드시 그 뒤여야 한다.
+ */
+async function chooseGlobalComplex(hit) {
+  const district = $("district");
+  district.value = hit.district;
+  await loadLocations(hit.district);
+  $("dong").value = hit.dong;
+  const full = locations?.complexes.find((c) => c.complex_id === hit.complex_id);
+  if (full) chooseComplex(full);
+  fillComplexes(hit.dong);
+  closeCombo();
+}
+
 /**
  * 단지 목록을 채운다. 동이 골라져 있으면 그 동만, 친 글자가 있으면 이름이 맞는 것만.
  *
@@ -817,6 +843,7 @@ function fillComplexes(dong) {
   const { input, list, hidden } = comboEls();
   const hint = $("complex-hint");
   if (!locations) return;
+  comboGlobal = false;
 
   const raw = (comboQuery ?? "").trim();
   const query = normalize(raw);
@@ -860,6 +887,53 @@ function fillComplexes(dong) {
   }
 
   hint.textContent = complexHintBase;
+}
+
+/**
+ * 자치구를 고르기 전, 이름만으로 서울 전체에서 찾는다.
+ *
+ * 줄마다 자치구·동을 함께 적는다. 같은 이름의 다른 단지가 511개라, 이름만 보여주면
+ * 어느 것을 고르는지 알 수 없다.
+ */
+let globalSeq = 0;
+
+async function fillGlobal(raw) {
+  const { input, list } = comboEls();
+  const query = raw.trim();
+  comboGlobal = true;
+
+  if (query.length < 2) {
+    comboItems = [];
+    list.innerHTML = `<li class="combo-empty">두 글자 이상 치면 찾습니다</li>`;
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    return;
+  }
+
+  // 치는 중에 응답이 뒤섞여 늦게 온 것이 덮어쓰지 않도록 순번을 센다.
+  const seq = ++globalSeq;
+  try {
+    const data = await searchComplexes(query);
+    if (seq !== globalSeq) return;
+    comboItems = data.items;
+  } catch {
+    if (seq !== globalSeq) return;
+    comboItems = [];
+  }
+
+  list.innerHTML = comboItems.length
+    ? comboItems
+        .map(
+          (c, i) =>
+            `<li role="option" id="complex-opt-${i}" aria-selected="false"` +
+            ` data-index="${i}"><span>${escapeHtml(c.apartment_name)}</span>` +
+            `<span class="combo-sub">${escapeHtml(c.district)} ${escapeHtml(c.dong)}</span></li>`,
+        )
+        .join("")
+    : `<li class="combo-empty">${escapeHtml(`'${query}' 에 맞는 단지가 없습니다`)}</li>`;
+  list.hidden = false;
+  input.setAttribute("aria-expanded", "true");
+  if (comboItems.length) setComboActive(0);
 }
 
 /** 자치구를 고르기 전이거나 목록을 못 받았을 때. */
@@ -967,7 +1041,9 @@ async function loadLocations(district) {
 
   if (!district) {
     setPlaceholder(dongSelect, "자치구를 먼저 선택");
-    setComboPlaceholder("자치구를 먼저 선택");
+    // 자치구를 몰라도 이름으로 찾을 수 있다. "은마가 몇 구지" 를 먼저 풀어야만
+    // 단지를 찾을 수 있으면, 아는 것(이름)을 두고 모르는 것부터 물어보는 셈이다.
+    setComboPlaceholder("단지 이름으로 서울 전체에서 찾기", { enabled: true });
     return;
   }
 
@@ -1103,7 +1179,8 @@ function setupComplexCombo() {
 
   input.addEventListener("input", () => {
     comboQuery = input.value;
-    fillComplexes($("dong").value);
+    if ($("district").value) fillComplexes($("dong").value);
+    else fillGlobal(input.value);
   });
 
   // 칸을 누르면 목록이 열린다. 친 글자가 없으니 전체가 보인다.
@@ -1129,7 +1206,7 @@ function setupComplexCombo() {
     }
     if (event.key === "Enter" && comboOpen()) {
       event.preventDefault(); // 폼이 제출되지 않게
-      if (comboItems[comboActive]) chooseComplex(comboItems[comboActive]);
+      if (comboItems[comboActive]) pickComboItem(comboItems[comboActive]);
       return;
     }
     if (event.key === "Escape" && comboOpen()) {
@@ -1143,7 +1220,7 @@ function setupComplexCombo() {
     const row = event.target.closest("[data-index]");
     if (!row) return;
     event.preventDefault();
-    chooseComplex(comboItems[Number(row.dataset.index)]);
+    pickComboItem(comboItems[Number(row.dataset.index)]);
   });
 
   input.addEventListener("blur", () => {
@@ -1385,7 +1462,7 @@ async function loadRecent() {
   const note = $("recent-note");
   if (!container) return;
 
-  const district = $("district").value || null;
+  const district = $("recent-district").value || null;
   const suspicious = $("recent-filter").value;
   container.innerHTML = `<p class="hint">불러오는 중…</p>`;
 
@@ -1486,11 +1563,23 @@ function setupRecent() {
     return loadRecent();
   };
 
+  const own = $("recent-district");
+  own.innerHTML =
+    `<option value="">서울 전체</option>` +
+    SEOUL_DISTRICTS.map((d) => `<option value="${d}">${d}</option>`).join("");
+
   // 탭을 열 때 불러온다. 버튼을 하나 더 두면 누를 것이 늘기만 한다.
-  tab.addEventListener("click", reload);
+  tab.addEventListener("click", () => {
+    own.value = $("district").value; // 왼쪽에서 고른 자치구를 이어받는다
+    reload();
+  });
   $("recent-filter").addEventListener("change", reload);
-  // 자치구를 바꾸면 목록도 그 자치구로. 탭이 닫혀 있으면 다음에 열 때 채워진다.
+  own.addEventListener("change", reload);
+  // 왼쪽 자치구를 바꾸면 이 탭도 따라간다. 반대 방향으로는 안 옮긴다 — 목록에서
+  // 다른 자치구를 둘러본다고 가격 예측용으로 골라 둔 단지가 날아가면 안 된다.
+  // 목록의 한 건을 누르면 그때 왼쪽이 그 단지로 옮겨 간다.
   $("district").addEventListener("change", () => {
+    own.value = $("district").value;
     if (!$("panel-recent").hidden) reload();
   });
 

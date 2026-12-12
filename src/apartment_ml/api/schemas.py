@@ -78,6 +78,22 @@ class LocationsResponse(BaseModel):
     complexes: list[ComplexItem] = Field(..., description="단지 목록 (동 -> 단지명 순)")
 
 
+class ComplexSearchItem(BaseModel):
+    """이름으로 찾은 단지 하나. 어느 자치구인지가 함께 온다."""
+
+    district: str = Field(..., examples=["강남구"])
+    dong: str = Field(..., examples=["대치동"])
+    complex_id: str = Field(..., examples=["11680-2234"])
+    apartment_name: str = Field(..., examples=["은마"])
+    n_deals: int = Field(..., description="학습 데이터에서의 거래 수 (정렬 기준)")
+
+
+class ComplexSearchResponse(BaseModel):
+    """자치구를 고르지 않고 이름만으로 단지를 찾은 결과."""
+
+    items: list[ComplexSearchItem]
+
+
 class RecentTransactionItem(BaseModel):
     """최근 실거래 한 건. `complex_id` 와 `area_m2` 를 그대로 예측 요청에 넣을 수 있다."""
 

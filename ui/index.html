@@ -62,8 +62,7 @@
                   aria-controls="complex-list"
                   aria-autocomplete="list"
                   autocomplete="off"
-                  placeholder="자치구를 먼저 선택"
-                  disabled
+                  placeholder="단지 이름으로 서울 전체에서 찾기"
                 />
                 <button
                   type="button"
@@ -71,7 +70,6 @@
                   id="complex-toggle"
                   tabindex="-1"
                   aria-label="단지 목록 열기"
-                  disabled
                 ></button>
                 <ul class="combo-list" id="complex-list" role="listbox" aria-label="단지" hidden></ul>
               </div>
@@ -208,6 +206,12 @@
       <section id="panel-recent" class="panel" role="tabpanel" aria-labelledby="tab-recent" hidden>
         <div class="recent-bar">
           <span id="recent-count" class="recent-count"></span>
+          <!-- 이 탭에서 제일 자주 하는 동작이 자치구 바꾸기인데 왼쪽 폼까지 갔다
+               와야 했다. 탭을 열 때 왼쪽 값을 이어받고, 그 뒤로는 목록만 거른다. -->
+          <label class="recent-only">
+            <span class="sr-only">자치구</span>
+            <select id="recent-district"></select>
+          </label>
           <label class="recent-only">
             <span>표시</span>
             <select id="recent-filter">

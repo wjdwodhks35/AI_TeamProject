@@ -102,6 +102,12 @@ export function getLocations(district) {
   return request(`/locations/${encodeURIComponent(district)}`);
 }
 
+/** GET /complexes/search — 자치구를 고르지 않고 이름만으로 단지 찾기 */
+export function searchComplexes(q, limit = 20) {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return request(`/complexes/search?${params}`);
+}
+
 /**
  * GET /transactions/recent — 최근 실거래 목록.
  *

@@ -173,6 +173,33 @@ class ComplexDirectory:
             seen.setdefault(entry.dong, None)
         return sorted(seen)
 
+    def search(self, query: str, limit: int = 20) -> list[tuple[str, ComplexEntry]]:
+        """이름으로 서울 전체에서 단지를 찾는다. ``(자치구, 단지)`` 목록.
+
+        자치구를 먼저 골라야만 단지를 찾을 수 있으면, 쓰는 사람이 "은마가 몇 구지" 를
+        먼저 알아야 한다. 이름은 아는데 구를 모르는 쪽이 흔하다.
+
+        거래가 많은 단지를 앞에 둔다. 같은 이름의 다른 단지가 511개라 무엇을 먼저
+        보여주느냐가 곧 정확도다.
+        """
+        q = query.strip().replace(" ", "").lower()
+        if not q:
+            return []
+        hits: list[tuple[str, ComplexEntry]] = []
+        for district, entries in self._by_district.items():
+            for entry in entries:
+                if q in entry.apartment_name.replace(" ", "").lower():
+                    hits.append((district, entry))
+        # 이름이 질의로 시작하면 더 위로. "은마" 로 찾을 때 "은마아파트" 가
+        # "신은마빌라" 보다 먼저 와야 한다.
+        hits.sort(
+            key=lambda h: (
+                not h[1].apartment_name.replace(" ", "").lower().startswith(q),
+                -h[1].n_deals,
+            )
+        )
+        return hits[:limit]
+
     def has(self, district: str, complex_id: str) -> bool:
         return any(e.complex_id == complex_id for e in self.complexes(district))
 
