@@ -600,12 +600,6 @@ main {
   font-weight: 600;
 }
 
-.code-line {
-  margin: 0 0 0.5rem;
-  font-size: 0.8rem;
-  color: var(--muted);
-}
-
 code {
   font-family: ui-monospace, Consolas, monospace;
   font-size: 0.85em;

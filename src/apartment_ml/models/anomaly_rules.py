@@ -90,14 +90,10 @@ def rule_verdict(price_gap_pct: float | None, is_direct_deal: bool | None = None
     reasons: list[str] = []
     if off:
         side = "쌉니다" if gap < 0 else "비쌉니다"
-        reasons.append(
-            f"기준가격보다 {abs(price_gap_pct):.0f}% {side} "
-            f"(어느 쪽으로든 {GAP_THRESHOLD * 100:.0f}% 이상이면 걸립니다)."
-        )
+        # 임계값(±20%)은 발표에서 설명한다. 화면에는 얼마나 벌어졌는지만 적는다.
+        reasons.append(f"기준가격보다 {abs(price_gap_pct):.0f}% {side}.")
     if direct:
-        reasons.append(
-            "중개 없이 직접 거래했습니다. 이상거래로 확인된 건에 직거래가 몰려 있습니다."
-        )
+        reasons.append("중개 없이 직접 거래했습니다.")
 
     if off and direct:
         reasons.append("두 조건이 겹칩니다. 이 경우 5건 중 3건이 실제 이상거래였습니다.")

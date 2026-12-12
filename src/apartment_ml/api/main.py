@@ -143,21 +143,12 @@ def _horizon_warning(horizon: int, request: Request) -> list[str]:
     """미래 계약일이면 그 값이 전망에 기대고 있다는 것을 밝힌다."""
     if horizon <= 0:
         return []
-    forecaster = getattr(request.app.state, "forecaster", None)
-    last = f"{forecaster.last_month} " if forecaster is not None else ""
-    # 지수는 설계상 한 달 밀려 있다 (lag_months=1: 11월 지수 = 10월 실거래 평균).
-    # 그래서 지수의 마지막 달까지는 전망이 아니라 실거래로 답한다 — "실거래 집계가
-    # 그 달까지"라고 쓰면 한 칸 앞서 말하는 것이 된다.
+    # 지수는 설계상 한 달 밀려 있어(lag_months=1: 11월 지수 = 10월 실거래 평균),
+    # 지수의 마지막 달까지는 전망이 아니라 실거래로 답한다. 그 달이 언제인지는 화면
+    # 왼쪽에 이미 떠 있으므로 결과에까지 다시 적지 않는다 — 읽을 것만 늘어난다.
     if horizon > MAX_HORIZON:
-        return [
-            f"계약일이 실거래로 계산할 수 있는 마지막 달({last.strip()}) 보다 "
-            f"{horizon}개월 뒤입니다. 내다볼 수 있는 한계는 {MAX_HORIZON}개월이라 "
-            f"그 시점 값으로 계산했습니다."
-        ]
-    return [
-        f"{last}까지는 실거래로 계산하고 그 뒤는 전망치입니다. "
-        f"이 값은 전망 구간이라 실제 거래로 확인된 값이 아닙니다 ({horizon}개월 뒤)."
-    ]
+        return [f"{MAX_HORIZON}개월 뒤까지만 내다볼 수 있어 그 시점 값으로 계산했습니다."]
+    return [f"{horizon}개월 뒤 전망치입니다."]
 
 
 def _not_ready(message: str) -> HTTPException:
@@ -744,7 +735,7 @@ def create_app(
         if not (0 <= score <= 1 and 0 <= threshold <= 1):
             raise RuntimeError("Invalid anomaly probability or threshold")
 
-        warnings: list[str] = ["이 결과는 이상거래 의심 판정이며 위법 여부를 확정하지 않습니다."]
+        warnings: list[str] = ["의심 판정이며 위법 여부를 가리지는 않습니다."]
         # 기준가격은 가격 회귀 모델이 내므로 단지 입력이 없으면 같이 거칠어진다.
         warnings += _location_warnings(features, request.app.state.complex_directory)
         reference = gap = None

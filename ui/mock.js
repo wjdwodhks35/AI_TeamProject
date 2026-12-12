@@ -62,7 +62,7 @@ export function mockPredictAnomaly(features, priceKrw) {
     price_gap_pct: gap === null ? null : Number(gap.toFixed(2)),
     model_name: "mock_not_a_real_model",
     warnings: [
-      "이 결과는 이상거래 의심 판정이며 위법 여부를 확정하지 않습니다.",
+      "의심 판정이며 위법 여부를 가리지는 않습니다.",
       MOCK_WARNING,
     ],
   };

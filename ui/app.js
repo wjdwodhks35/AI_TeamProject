@@ -63,8 +63,9 @@ let marketLastMonth = null;
  */
 const MODEL_MAPE = 0.085;
 
-const AREA_HINT = "10 ~ 400";
-const FLOOR_HINT = "-5 ~ 100";
+// 단지를 고르기 전 범위 안내. 입력칸의 min/max 가 이미 막아 주므로 비워 둔다.
+const AREA_HINT = "";
+const FLOOR_HINT = "";
 const FLOOR_LIMIT = { min: -5, max: 100 };
 
 // ---------------------------------------------------------------- 숫자 표시
@@ -111,7 +112,8 @@ function formatWon(value) {
   return `${Math.round(n).toLocaleString("ko-KR")}원`;
 }
 
-function formatPct(value, digits = 2) {
+// 소수점 둘째 자리까지 보여줄 일이 없다. -25.17% 보다 -25.2% 가 읽힌다.
+function formatPct(value, digits = 1) {
   if (value === null || value === undefined) return "-";
   const n = Number(value);
   if (!Number.isFinite(n)) return "-";
@@ -285,7 +287,8 @@ function renderError(container, error) {
       break;
     case "MODEL_NOT_READY":
       title = "모델 준비 중";
-      body = `${escapeHtml(error.message)}<p class="hint">모델 파일이 배포되면 결과가 표시됩니다. 지금 화면만 확인하려면 위의 '개발용 가짜 응답'을 켜세요.</p>`;
+      // '개발용 가짜 응답' 토글은 화면에서 뺐으므로 그걸 켜라고 안내하면 안 된다.
+      body = escapeHtml(error.message);
       break;
     case "VALIDATION_ERROR": {
       title = "입력값 확인 필요";
@@ -298,26 +301,21 @@ function renderError(container, error) {
     }
     case "SCENARIO_NOT_SUPPORTED":
       title = "금리 시나리오를 계산할 수 없음";
-      body = `${escapeHtml(error.message)}<p class="hint">현재 가격 모델이 기준금리를 입력 변수로 사용하지 않습니다.</p>`;
+      body = escapeHtml(error.message);
       break;
     case "INTERNAL_ERROR":
       title = "서버 처리 실패";
-      body = `${escapeHtml(error.message)}<p class="hint">잠시 후 다시 시도하세요.</p>`;
+      body = escapeHtml(error.message);
       break;
     default:
       break;
   }
 
-  const requestId = error.requestId
-    ? `<p class="hint">X-Request-ID: <code>${escapeHtml(error.requestId)}</code></p>`
-    : "";
-  const status = error.status ? `HTTP ${error.status} · ` : "";
-
+  // HTTP 상태·오류 코드·X-Request-ID 는 화면에서 뺐다. 보는 사람이 할 수 있는 일이
+  // 없고, 무슨 일인지는 제목과 한 줄 설명으로 충분하다. 서버 로그에는 그대로 남는다.
   container.innerHTML = `<div class="box bad">
       <h3>${escapeHtml(title)}</h3>
-      <p class="code-line">${status}<code>${escapeHtml(error.code)}</code></p>
       <p>${body}</p>
-      ${requestId}
     </div>`;
 }
 
@@ -387,7 +385,6 @@ function renderAnomaly(container, data) {
       ${rows([
         ["기준가격", data.reference_price_krw === null ? "없음 (가격 모델 미준비)" : formatKrw(data.reference_price_krw)],
         ["기준가격 대비", data.price_gap_pct === null ? "-" : formatPct(data.price_gap_pct)],
-        ["판정 기준", "기준가격 대비 격차 · 직거래 여부"],
       ])}
       ${warningList(data.warnings)}
     </div>`;
@@ -862,10 +859,7 @@ function fillComplexes(dong) {
     applyComplex(null);
   }
 
-  hint.textContent =
-    query && comboItems.length
-      ? `${comboItems.length.toLocaleString("ko-KR")}개`
-      : complexHintBase;
+  hint.textContent = complexHintBase;
 }
 
 /** 자치구를 고르기 전이거나 목록을 못 받았을 때. */
@@ -916,13 +910,13 @@ function applyAreas(complex) {
     return;
   }
 
-  // 이미 고른 면적이 새 단지에도 있으면 유지한다.
+  // 이미 고른 면적이 새 단지에도 있으면 유지하고, 아니면 **거래가 가장 많은
+  // 평형을 미리 고른다.** 층은 가운데 층으로 채워 두는데 면적만 비워 두면, 단지를
+  // 고르고 바로 실행했을 때 "입력값 확인 필요" 만 나온다. 목록은 거래량 순이라
+  // 첫 번째가 그 단지에서 가장 흔한 평형이다.
   const keep = select.hidden ? Number(input.value) : Number(select.value);
-  select.innerHTML =
-    `<option value="">선택하세요</option>` +
-    areas.map((a) => `<option value="${a}">${a} ㎡</option>`).join("");
-  if (areas.includes(keep)) select.value = String(keep);
-  else if (areas.length === 1) select.value = String(areas[0]);
+  select.innerHTML = areas.map((a) => `<option value="${a}">${a} ㎡</option>`).join("");
+  select.value = String(areas.includes(keep) ? keep : areas[0]);
 
   select.hidden = false;
   input.hidden = true;
@@ -991,7 +985,7 @@ async function loadLocations(district) {
           : "단지 목록을 불러올 수 없습니다.";
     setPlaceholder(dongSelect, "목록 없음");
     setComboPlaceholder("목록 없음");
-    hint.textContent = `${reason} 단지 없이도 예측은 되지만 자치구 평균 수준의 추정이 됩니다.`;
+    hint.textContent = reason;
     districtMap?.syncDongs();
     return;
   }
@@ -1060,7 +1054,7 @@ function showMarketNote(on) {
   const late = on.slice(0, 7) > marketLastMonth;
   note.hidden = !late;
   // 지수는 한 달 밀려 있다 (11월 지수 = 10월 실거래). 그 달까지는 전망이 아니다.
-  if (late) note.textContent = `${marketLastMonth} 까지는 실거래로 계산하고 그 뒤는 전망치입니다.`;
+  if (late) note.textContent = `${marketLastMonth} 까지 실거래, 이후는 전망`;
 }
 
 async function refreshRegulation() {
@@ -1446,7 +1440,7 @@ function setAreaFromDeal(area) {
     const after = [...select.options].find((o) => Number(o.value) > area);
     select.add(option, after ?? null);
     const hint = $("area-hint");
-    if (hint) hint.textContent = `이 단지의 평형 ${select.options.length - 1}개 (실거래 추가)`;
+    if (hint) hint.textContent = `이 단지의 평형 ${select.options.length}개 (실거래 추가)`;
   }
   select.value = String(area);
 }
